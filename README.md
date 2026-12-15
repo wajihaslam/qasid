@@ -21,6 +21,7 @@ client, so other systems can use Qasid too.
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Everyday tasks: key rotation, providers, limits, outages, retries, users, logs, alerts, DNS |
 | [docs/ACME_INTEGRATION.md](docs/ACME_INTEGRATION.md) | Calling the API from Acme (Rust): requests, idempotency, retries, errors |
 | [docs/openapi.json](docs/openapi.json) | The API's OpenAPI document |
+| [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) | Every SPEC requirement and its status for v1 |
 
 ## Quick start (development)
 
@@ -77,8 +78,8 @@ docker compose exec api python -m app.cli create-admin-user --username you --rol
 # Another key for an existing client
 docker compose exec api python -m app.cli create-key --client acme --name ci --scopes messages:read
 
-# A key with the admin scope, for the /v1/admin endpoints
-docker compose exec api python -m app.cli bootstrap-admin-key
+# A key with the admin scope, for the /v1/admin endpoints (--provider: needed to email alerts)
+docker compose exec api python -m app.cli bootstrap-admin-key --provider smtp_mailpit
 ```
 
 API documentation is served at http://127.0.0.1:48250/docs in development. In production

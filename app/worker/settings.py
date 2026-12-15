@@ -8,13 +8,18 @@ Add one line per feature, for example ``"app.worker.jobs.send",``.
 from __future__ import annotations
 
 import importlib
+import logging
 from datetime import UTC
 from typing import Any, ClassVar
 
 from arq.connections import RedisSettings
 
 from app.core.config import get_settings
+from app.core.db import session_scope
 from app.core.logging import configure_logging
+from app.services.alerts import alert_email_problem
+
+logger = logging.getLogger(__name__)
 
 JOB_MODULES: list[str] = [
     "app.worker.jobs",
@@ -32,6 +37,22 @@ def _collect(attribute: str) -> list[Any]:
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging()
     ctx["settings"] = get_settings()
+    await _check_alert_email(ctx)
+
+
+async def _check_alert_email(ctx: dict[str, Any]) -> None:
+    """Warn at start when ALERT_EMAIL is set but alerts could not be emailed."""
+    settings = ctx["settings"]
+    if not settings.alert_email:
+        return
+    try:
+        async with session_scope(settings) as session:
+            problem = await alert_email_problem(session, ctx["redis"], settings)
+    except Exception:
+        logger.warning("could not check the ALERT_EMAIL setup", exc_info=True)
+        return
+    if problem:
+        logger.warning("%s; alerts are only logged and audited until then", problem)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:

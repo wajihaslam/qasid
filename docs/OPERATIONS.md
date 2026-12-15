@@ -157,20 +157,32 @@ Every 5 minutes the worker checks:
   messages on); at most once per hour.
 
 Each alert is a warning in the worker log and an `alert.quota` or `alert.failures` row in the
-audit log. To also get them by email, set `ALERT_EMAIL=ops@example.com` in `.env`. Alerts are
-sent through Qasid itself by the `admin` client (created by `bootstrap-admin-key`), which by
-default has no provider. Give it one, ideally a different provider from Acme's default so a
-quota alert can still get out:
+audit log. To also get them by email, set `ALERT_EMAIL=ops@example.com` in `.env`.
+
+Alerts are emailed through Qasid itself by the `admin` client, the one `bootstrap-admin-key`
+creates, using its default provider. **Give it a provider with `--provider`**, ideally a
+different one from Acme's default so a quota alert can still get out. It works on a new or
+an existing admin client and prints a fresh admin key each time (revoke the ones you don't
+need):
+
+```sh
+docker compose exec api python -m app.cli bootstrap-admin-key --name alerts --provider smtp_brevo
+docker compose up -d                                  # after setting ALERT_EMAIL in .env
+docker compose logs worker | grep ALERT_EMAIL         # nothing = alerts can be emailed
+```
+
+When `ALERT_EMAIL` is set the worker checks the setup when it starts and logs a warning if
+alerts could not be emailed: no `admin` client, no default provider, or none of its
+providers configured and switched on. Alerts are then still logged and audited, and each one
+logs why no email went out.
+
+To change the admin client's fallbacks or sender address, use the admin API:
 
 ```sh
 curl -s "${auth[@]}" $API/v1/admin/clients          # note the "admin" client's id
 curl -s "${auth[@]}" -X PATCH $API/v1/admin/clients/<admin client id> \
-  -d '{"allowed_providers": ["smtp_brevo", "resend"], "default_provider": "smtp_brevo", "fallback_providers": ["resend"], "default_from_email": "alerts@example.com", "allowed_sender_domains": ["example.com"]}'
-docker compose up -d
+  -d '{"fallback_providers": ["resend"], "default_from_email": "alerts@example.com", "allowed_sender_domains": ["example.com"]}'
 ```
-
-If the admin client has no default provider, the alert is still logged and audited, and
-the log says why no email was sent.
 
 ## SPF, DKIM and DMARC for example.com
 

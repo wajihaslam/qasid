@@ -32,6 +32,11 @@ from app.rendering.engine import (
 )
 
 KEY_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,99}$"
+# Size limits, enforced here so the API and the admin UI apply the same ones.
+MAX_SUBJECT = 1_000
+MAX_BODY = 500_000
+MAX_VARIABLES = 100
+MAX_DESCRIPTION = 2_000
 _KEY = re.compile(KEY_PATTERN)
 
 
@@ -91,6 +96,34 @@ def _clean_key(key: str) -> str:
     return key
 
 
+def _clean_description(description: str | None) -> str | None:
+    description = _blank_to_none(description)
+    if description is not None and len(description) > MAX_DESCRIPTION:
+        raise TemplateValidationError([{
+            "field": "description",
+            "message": f"description must be at most {MAX_DESCRIPTION} characters",
+        }])
+    return description
+
+
+def _check_sizes(
+    subject: str, html: str | None, text: str | None, variables: Sequence[Any]
+) -> None:
+    errors: list[dict[str, str]] = []
+    if len(subject) > MAX_SUBJECT:
+        errors.append({"field": "subject",
+                       "message": f"subject must be at most {MAX_SUBJECT} characters"})
+    for field, value in (("html", html), ("text", text)):
+        if value is not None and len(value) > MAX_BODY:
+            errors.append({"field": field,
+                           "message": f"{field} must be at most {MAX_BODY} characters"})
+    if len(variables) > MAX_VARIABLES:
+        errors.append({"field": "variables",
+                       "message": f"at most {MAX_VARIABLES} variables are allowed"})
+    if errors:
+        raise TemplateValidationError(errors)
+
+
 def _clean_name(name: str) -> str:
     name = name.strip()
     if not name or len(name) > 200:
@@ -114,6 +147,7 @@ def validate_content(
     """
     html = _blank_to_none(html)
     text = _blank_to_none(text)
+    _check_sizes(subject, html, text, variables)
     specs = validate_template(subject, html, text, variables)
     if all(spec.sample is not None for spec in specs if spec.required):
         try:
@@ -237,7 +271,7 @@ async def create_template(
         client_id=client_id,
         key=key,
         name=name,
-        description=_blank_to_none(description),
+        description=_clean_description(description),
         latest_version=1,
         published_version=1 if publish else None,
     )
@@ -280,7 +314,7 @@ async def create_version(
     if name is not None:
         template.name = _clean_name(name)
     if description is not None:
-        template.description = _blank_to_none(description)
+        template.description = _clean_description(description)
 
     number = template.latest_version + 1
     version = _new_version(template, number, content, actor)

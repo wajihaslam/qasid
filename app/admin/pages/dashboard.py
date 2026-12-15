@@ -18,7 +18,8 @@ from app.core.config import Settings
 from app.core.db import get_session
 from app.core.models import AdminRole, MessageStatus
 from app.core.redis import get_redis
-from app.services import clients_service, messages_service
+from app.services import clients as client_service
+from app.services import messages_service
 
 router = APIRouter(include_in_schema=False)
 
@@ -34,7 +35,7 @@ async def dashboard(
 ) -> Response:
     settings: Settings = request.app.state.settings
     today = datetime.now(UTC).date()
-    clients = await clients_service.list_clients(db)
+    clients = await client_service.list_clients(db)
     names = {c.id: c.name for c in clients}
 
     counts = await messages_service.status_counts(db, start_of_day(today))

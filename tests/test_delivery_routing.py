@@ -12,6 +12,7 @@ from app.core.audit import CLI_ACTOR
 from app.core.errors import NotFound, RateLimited
 from app.core.models import AuditLog, Client
 from app.services import quota, ratelimit
+from app.services.clients import validate_routing
 from app.services.routing import (
     NoProviderAvailable,
     ProviderNotAllowed,
@@ -20,7 +21,6 @@ from app.services.routing import (
     provider_states,
     resolve_chain,
     set_provider_enabled,
-    validate_client_routing,
 )
 from tests.delivery_support import delivery_settings, fake_redis, make_client
 
@@ -143,39 +143,39 @@ async def test_set_provider_enabled_audits_and_rejects_unknown(session: AsyncSes
         await set_provider_enabled(session, settings, CLI_ACTOR, "carrier-pigeon", True)
 
 
-# --- validate_client_routing ----------------------------------------------------------------
+# --- validate_routing (app.services.clients) ----------------------------------------------
 
 
 def fields(errors: list[dict[str, str]]) -> list[str]:
     return [error["field"] for error in errors]
 
 
-def test_validate_client_routing() -> None:
+def test_validate_routing() -> None:
     settings = delivery_settings()
-    assert validate_client_routing(settings, ["console", "resend"], "console", ["resend"]) == []
-    assert validate_client_routing(settings, [], None, []) == []
+    assert validate_routing(settings, ["console", "resend"], "console", ["resend"]) == []
+    assert validate_routing(settings, [], None, []) == []
 
-    errors = validate_client_routing(settings, ["console", "pigeon"], "console", [])
+    errors = validate_routing(settings, ["console", "pigeon"], "console", [])
     assert fields(errors) == ["allowed_providers"] and "pigeon" in errors[0]["message"]
 
-    errors = validate_client_routing(settings, ["console"], "resend", [])
+    errors = validate_routing(settings, ["console"], "resend", [])
     assert fields(errors) == ["default_provider"]
     assert "allowed" in errors[0]["message"]
 
-    assert fields(validate_client_routing(settings, ["console"], "pigeon", [])) == [
+    assert fields(validate_routing(settings, ["console"], "pigeon", [])) == [
         "default_provider"
     ]
-    assert fields(validate_client_routing(settings, ["console"], None, [])) == [
+    assert fields(validate_routing(settings, ["console"], None, [])) == [
         "default_provider"
     ]
 
-    errors = validate_client_routing(settings, ["console"], "console", ["resend"])
+    errors = validate_routing(settings, ["console"], "console", ["resend"])
     assert fields(errors) == ["fallback_providers"] and "not in the allowed" in errors[0]["message"]
 
-    errors = validate_client_routing(settings, ["console"], "console", ["pigeon"])
+    errors = validate_routing(settings, ["console"], "console", ["pigeon"])
     assert fields(errors) == ["fallback_providers"] and "unknown" in errors[0]["message"]
 
-    errors = validate_client_routing(settings, ["console", "resend"], "console", ["console"])
+    errors = validate_routing(settings, ["console", "resend"], "console", ["console"])
     assert fields(errors) == ["fallback_providers"]
 
 

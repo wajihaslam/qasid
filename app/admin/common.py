@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.security import PageError
 from app.core.models import AdminUser, Client
-from app.services import clients_service
+from app.services import clients as client_service
 
 ALL_CLIENTS = ""  # the selector value for "every client" (Messages only)
 
@@ -45,7 +45,7 @@ async def choose_client(
     Empty means every client when ``allow_all``, otherwise the first client by name.
     An unknown name is a 404.
     """
-    clients = await clients_service.list_clients(db)
+    clients = await client_service.list_clients(db)
     name = (requested or "").strip()
     if not name:
         selected = None if allow_all or not clients else clients[0]

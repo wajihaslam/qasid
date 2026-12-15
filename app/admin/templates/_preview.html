@@ -1,7 +1,7 @@
 {#
-  A rendered (masked) template. Subject and text are escaped text. The HTML goes ONLY into
-  the srcdoc attribute of an iframe with sandbox="" (no allow flags): autoescaping turns it
-  into an attribute value, and the sandbox stops any script in it from running.
+  A rendered (masked) template. Subject and text are escaped text. The HTML is never put in
+  this page: it is served by /preview/<token> (its own inline-CSS-only CSP) into an iframe
+  with sandbox="" (no allow flags), so no script in it can ever run.
 #}
 <div class="preview" id="preview-body">
   {% if preview_errors %}
@@ -14,9 +14,9 @@
   {% if sample_names %}<p class="muted">Filled from samples: {{ sample_names|join(', ') }}</p>{% endif %}
   <h3>Subject</h3>
   <p class="preview-subject">{{ preview.subject }}</p>
-  {% if preview.html %}
+  {% if preview_src %}
   <h3>HTML</h3>
-  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="HTML preview" srcdoc="{{ preview.html }}"></iframe>
+  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="HTML preview" src="{{ preview_src }}"></iframe>
   {% endif %}
   {% if preview.text %}
   <h3>Text</h3>

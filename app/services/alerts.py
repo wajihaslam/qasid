@@ -30,12 +30,11 @@ from app.core.config import Settings
 from app.core.errors import Problem
 from app.core.models import AuditLog, Message, MessageStatus, utcnow
 from app.providers.registry import providers_by_name
-from app.services import messages_service, quota
-from app.services.clients import get_client_by_name
+from app.services import messages_service, quota, routing
+from app.services.clients import ADMIN_CLIENT_NAME, get_client_by_name
 
 logger = logging.getLogger(__name__)
 
-ADMIN_CLIENT_NAME = "admin"  # the client bootstrap-admin-key creates (app/cli/clients.py)
 QUOTA_ACTION = "alert.quota"
 FAILURES_ACTION = "alert.failures"
 FAILURE_WINDOW = 50
@@ -152,6 +151,31 @@ async def failure_alert(session: AsyncSession, now: datetime) -> Alert | None:
         },
         period=now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M"),
     )
+
+
+async def alert_email_problem(
+    session: AsyncSession, redis: Redis, settings: Settings
+) -> str | None:
+    """Why alerts could not be emailed right now, or None when they can (or are not wanted).
+
+    Checked when the worker starts, so a misconfiguration shows up at once instead of at the
+    first alert.
+    """
+    if not settings.alert_email:
+        return None
+    client = await get_client_by_name(session, ADMIN_CLIENT_NAME)
+    if client is None or not client.is_active:
+        return (f"ALERT_EMAIL is set but there is no active {ADMIN_CLIENT_NAME!r} client; run "
+                "bootstrap-admin-key --provider <name>")
+    if not client.default_provider:
+        return (f"ALERT_EMAIL is set but the {ADMIN_CLIENT_NAME!r} client has no default "
+                "provider; run bootstrap-admin-key --provider <name>")
+    try:
+        routing.build_chain(client, None, await routing.provider_states(session, redis, settings))
+    except routing.NoProviderAvailable:
+        return (f"ALERT_EMAIL is set but none of the {ADMIN_CLIENT_NAME!r} client's providers "
+                f"({', '.join(client.allowed_providers or [])}) is configured and switched on")
+    return None
 
 
 # --- raising --------------------------------------------------------------------------------

@@ -35,8 +35,8 @@ can_write = require_scope(Scope.TEMPLATES_WRITE)
 KeyPath = Annotated[
     str, Path(pattern=svc.KEY_PATTERN, max_length=100, description="template key (slug)")
 ]
-MAX_SUBJECT = 1_000
-MAX_BODY = 500_000
+MAX_SUBJECT = svc.MAX_SUBJECT
+MAX_BODY = svc.MAX_BODY
 
 
 # --- models ----------------------------------------------------------------------------
@@ -48,21 +48,21 @@ class TemplateContentIn(BaseModel):
     subject: str = Field(min_length=1, max_length=MAX_SUBJECT)
     html: str | None = Field(default=None, max_length=MAX_BODY)
     text: str | None = Field(default=None, max_length=MAX_BODY)
-    variables: list[VariableSpec] = Field(default_factory=list, max_length=100)
+    variables: list[VariableSpec] = Field(default_factory=list, max_length=svc.MAX_VARIABLES)
     publish: bool = Field(default=False, description="publish the new version right away")
 
 
 class TemplateCreate(TemplateContentIn):
     key: str = Field(pattern=svc.KEY_PATTERN, max_length=100)
     name: str = Field(min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=2_000)
+    description: str | None = Field(default=None, max_length=svc.MAX_DESCRIPTION)
 
 
 class TemplateUpdate(TemplateContentIn):
     """A new version. ``name`` and ``description`` are not versioned; omit to keep them."""
 
     name: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=2_000)
+    description: str | None = Field(default=None, max_length=svc.MAX_DESCRIPTION)
 
 
 class PreviewIn(BaseModel):

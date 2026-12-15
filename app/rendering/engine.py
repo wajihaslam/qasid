@@ -30,6 +30,9 @@ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 _NEWLINES = re.compile(r"\s*[\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]+\s*")
 # Other control characters (NUL, ESC, DEL, ...) have no place in a header either.
 _CONTROL = re.compile(r"[\x00-\x08\x0e-\x1b\x1f\x7f]")
+# For header values that are not cleaned but refused (display names): line breaks and
+# control characters, tab excepted.
+_HEADER_UNSAFE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f\x85\u2028\u2029]")
 
 
 class VariableSpec(BaseModel):
@@ -211,6 +214,15 @@ def _render_part(part: str, source: str, context: Mapping[str, Any]) -> str:
     if len(output) > MAX_OUTPUT_CHARS:
         raise RenderError(part, "rendered output is too large")
     return output
+
+
+def header_safe(value: str) -> bool:
+    """True when ``value`` can go into an email header as is (no line breaks or controls).
+
+    Used for display names (a send's from_name, a client's default_from_name), which are
+    refused rather than silently changed.
+    """
+    return _HEADER_UNSAFE.search(value) is None
 
 
 def clean_subject(subject: str) -> str:

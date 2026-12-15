@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import RedirectResponse, Response
 
 from app.admin.common import choose_client, parse_day, start_of_day
+from app.admin.pages.preview import preview_src
 from app.admin.security import AdminContext, PageError, client_ip, require_role
 from app.admin.web import render
 from app.core.config import Settings
@@ -27,7 +28,8 @@ from app.core.db import get_session
 from app.core.errors import NotFound
 from app.core.models import AdminRole, Message, MessageStatus
 from app.core.redis import get_redis
-from app.services import clients_service, messages_service
+from app.services import clients as client_service
+from app.services import messages_service
 from app.services.admin_auth import admin_actor
 from app.services.messages_service import MessageFilters, MessageRetryError
 
@@ -116,7 +118,7 @@ async def _detail(
     retried: bool = False,
     status_code: int = 200,
 ) -> Response:
-    client = await clients_service.get_client(db, message.client_id)
+    client = await client_service.get_client(db, message.client_id)
     refusal = messages_service.retry_refusal(message)
     context: dict[str, Any] = {
         "m": message,
@@ -127,6 +129,10 @@ async def _detail(
         "can_retry": admin.can(AdminRole.EDITOR) and refusal is None,
         "can_edit": admin.can(AdminRole.EDITOR),
         "retry_refusal": refusal,
+        # The stored (masked) HTML, shown through a preview token, never inline.
+        "html_src": None if message.body_purged_at else await preview_src(
+            await get_redis(request), admin, message.html_masked
+        ),
         "error": error,
         "retried": retried,
     }

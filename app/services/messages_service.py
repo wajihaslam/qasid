@@ -13,7 +13,6 @@ real content, which is why such messages can be re-sent from what is stored.
 from __future__ import annotations
 
 import logging
-import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -45,6 +44,7 @@ from app.rendering.engine import (
     RenderError,
     TemplateValidationError,
     clean_subject,
+    header_safe,
     render,
 )
 from app.services import ratelimit, routing
@@ -61,9 +61,6 @@ IDEMPOTENCY_KEY_MAX_LENGTH = 200
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 200
 CONTENT_GONE = "content no longer available"
-# Line breaks (everything str.splitlines() splits on) and other control characters: they
-# would let a display name inject headers, and email libraries refuse them.
-_HEADER_UNSAFE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f\x85\u2028\u2029]")
 
 
 class SendMessageRequest(BaseModel):
@@ -88,7 +85,7 @@ class SendMessageRequest(BaseModel):
     @field_validator("from_name")
     @classmethod
     def _check_from_name(cls, value: str | None) -> str | None:
-        if value is not None and _HEADER_UNSAFE.search(value):
+        if value is not None and not header_safe(value):
             raise ValueError("from_name must not contain line breaks or control characters")
         return value
 
