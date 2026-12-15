@@ -12,20 +12,18 @@ from collections.abc import Callable
 from app.core.config import Settings, SmtpConnection
 from app.providers.base import EmailProvider
 from app.providers.console import ConsoleProvider
-from app.providers.placeholders import (
-    PostmarkPlaceholder,
-    ResendPlaceholder,
-    SendgridPlaceholder,
-    SmtpPlaceholder,
-)
+from app.providers.postmark import PostmarkProvider
+from app.providers.resend import ResendProvider
+from app.providers.sendgrid import SendgridProvider
+from app.providers.smtp import SmtpProvider
 
 PROVIDER_CLASSES: dict[str, Callable[[Settings], EmailProvider]] = {
     "console": ConsoleProvider,
-    "resend": ResendPlaceholder,
-    "postmark": PostmarkPlaceholder,
-    "sendgrid": SendgridPlaceholder,
+    "resend": ResendProvider,
+    "postmark": PostmarkProvider,
+    "sendgrid": SendgridProvider,
 }
-SMTP_PROVIDER_CLASS: Callable[[Settings, SmtpConnection], EmailProvider] = SmtpPlaceholder
+SMTP_PROVIDER_CLASS: Callable[[Settings, SmtpConnection], EmailProvider] = SmtpProvider
 
 
 def build_providers(settings: Settings) -> list[EmailProvider]:
