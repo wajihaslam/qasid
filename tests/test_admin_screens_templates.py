@@ -318,20 +318,23 @@ async def test_preview_sandboxes_html_and_escapes_subject_and_text(
     assert_ok(response)
     body = response.text
 
-    # The HTML is only in the srcdoc of an iframe with an empty sandbox.
+    # The HTML is not in the page: an iframe with an empty sandbox loads it from /preview.
     frames = re.findall(r"<iframe([^>]*)>", body)
     assert len(frames) == 1
     assert 'sandbox=""' in frames[0] and "allow-" not in frames[0]
-    srcdoc = re.search(r'srcdoc="([^"]*)"', frames[0])
-    assert srcdoc
-    assert "<script>" in html.unescape(srcdoc.group(1))  # inert inside the sandbox
-    assert executable_scripts(body) == []
-    assert "<img" not in body.replace(srcdoc.group(1), "")
+    assert "srcdoc" not in frames[0]
+    src = re.search(r'src="(/preview/[^"]+)"', frames[0])
+    assert src
+    assert executable_scripts(body) == [] and "<img" not in body and "pwned" not in body
 
-    # Subject and text are escaped text; the html part autoescapes the sample too.
+    framed = await web.get(src.group(1))
+    assert framed.status_code == 200
+    assert "<script>" in framed.text  # inert: the sandbox has no allow-scripts
+    assert "&lt;i&gt;Ada&lt;/i&gt;" in framed.text  # the html part autoescapes the sample
+
+    # Subject and text are escaped text.
     assert "&lt;b&gt;Hi&lt;/b&gt; &lt;i&gt;Ada&lt;/i&gt;" in body
     assert "&lt;script&gt;alert(&#39;text&#39;)&lt;/script&gt;" in body
-    assert "&lt;i&gt;Ada&lt;/i&gt;" in html.unescape(srcdoc.group(1))
 
 
 async def test_preview_masks_sensitive_variables(

@@ -12,9 +12,13 @@ from app.core.models import ApiKey, Client
 from app.core.security import ALL_SCOPES, SEND_KEY_SCOPES, TEMPLATE_KEY_SCOPES, Scope
 from app.providers.registry import providers_by_name
 from app.services.api_keys import ApiKeyError, create_api_key
-from app.services.clients import ClientError, create_client, get_client_by_name
-
-ADMIN_CLIENT_NAME = "admin"
+from app.services.clients import (
+    ADMIN_CLIENT_NAME,
+    ClientError,
+    create_client,
+    get_client_by_name,
+    use_default_provider,
+)
 
 
 def _csv(value: str | None) -> list[str]:
@@ -33,8 +37,10 @@ def _shown_once() -> None:
     print("These keys are shown once and cannot be recovered. Store them in a secret manager.")
 
 
-def _fail(message: str) -> int:
-    print(f"error: {message}", file=sys.stderr)
+def _fail(message: str | Exception) -> int:
+    messages = message.messages if isinstance(message, ClientError) else [str(message)]
+    for line in messages:
+        print(f"error: {line}", file=sys.stderr)
     return 1
 
 
@@ -63,7 +69,7 @@ async def create_client_command(args: argparse.Namespace) -> int:
                 session, CLI_ACTOR, client, "templates", TEMPLATE_KEY_SCOPES
             )
     except (ClientError, ApiKeyError) as exc:
-        return _fail(str(exc))
+        return _fail(exc)
 
     unconfigured = _unconfigured(settings, client.allowed_providers)
     print(f"Created client {client.name} ({client.id})")
@@ -97,7 +103,7 @@ async def create_key_command(args: argparse.Namespace) -> int:
                 session, CLI_ACTOR, client, args.name, _csv(args.scopes)
             )
     except ApiKeyError as exc:
-        return _fail(str(exc))
+        return _fail(exc)
     print(f"Created key for client {client.name}")
     _print_key("Key", api_key, secret)
     _shown_once()
@@ -111,21 +117,30 @@ async def bootstrap_admin_key_command(args: argparse.Namespace) -> int:
             client: Client | None = await get_client_by_name(session, ADMIN_CLIENT_NAME)
             created = client is None
             if client is None:
+                provider = args.provider.strip().lower() if args.provider else None
                 client = await create_client(
                     session,
                     settings,
                     CLI_ACTOR,
                     name=ADMIN_CLIENT_NAME,
-                    allowed_providers=[],
-                    default_provider=None,
+                    allowed_providers=[provider] if provider else [],
+                    default_provider=provider,
                 )
+            elif args.provider:
+                await use_default_provider(session, settings, CLI_ACTOR, client, args.provider)
             api_key, secret = await create_api_key(
                 session, CLI_ACTOR, client, args.name, [Scope.ADMIN]
             )
     except (ClientError, ApiKeyError) as exc:
-        return _fail(str(exc))
+        return _fail(exc)
     if created:
         print(f"Created client {ADMIN_CLIENT_NAME} ({client.id})")
+    print(f"  provider: {client.default_provider or '-'}"
+          + ("" if client.default_provider else
+             "  (alerts cannot be emailed; rerun with --provider to set one)"))
+    unconfigured = _unconfigured(settings, list(client.allowed_providers or []))
+    if unconfigured:
+        print(f"  warning: not configured in .env yet: {', '.join(unconfigured)}")
     _print_key("Admin key", api_key, secret)
     _shown_once()
     return 0
@@ -165,4 +180,9 @@ def register(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help=f"create the '{ADMIN_CLIENT_NAME}' client if needed and an admin-scope key",
     )
     p.add_argument("--name", default="bootstrap", help="a label for the key")
+    p.add_argument(
+        "--provider",
+        help="make this provider the admin client's default (needed to email alerts to "
+        "ALERT_EMAIL); also changes an existing admin client",
+    )
     p.set_defaults(handler=bootstrap_admin_key_command)

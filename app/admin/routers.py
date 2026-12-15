@@ -11,4 +11,5 @@ ROUTER_MODULES: list[str] = [
     "app.admin.pages.templates",
     "app.admin.pages.messages",
     "app.admin.pages.providers",
+    "app.admin.pages.preview",
 ]

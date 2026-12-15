@@ -63,9 +63,9 @@
   <p class="notice" id="purged">The body was removed by the retention policy on {{ m.body_purged_at|dt }}.</p>
   {% else %}
   {% if m.has_sensitive %}<p class="notice">Sensitive values are masked; the real content was never stored.</p>{% endif %}
-  {% if m.html_masked %}
+  {% if html_src %}
   <h3>HTML</h3>
-  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="Message HTML" srcdoc="{{ m.html_masked }}"></iframe>
+  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="Message HTML" src="{{ html_src }}"></iframe>
   {% endif %}
   {% if m.text_masked %}
   <h3>Text</h3>

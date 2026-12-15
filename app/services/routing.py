@@ -11,7 +11,7 @@ client may not use it, 503 when it is unavailable. An empty chain is a 503.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -123,57 +123,6 @@ async def resolve_chain(
 ) -> list[str]:
     """``build_chain`` with the current provider states."""
     return build_chain(client, requested_provider, await provider_states(session, redis, settings))
-
-
-def validate_client_routing(
-    settings: Settings,
-    allowed: Sequence[str],
-    default: str | None,
-    fallback: Sequence[str],
-) -> list[dict[str, str]]:
-    """Problems with a client's routing as [{field, message}]; empty when it is valid."""
-    known = set(settings.provider_names)
-    errors: list[dict[str, str]] = []
-
-    unknown_allowed = [name for name in allowed if name not in known]
-    if unknown_allowed:
-        errors.append({
-            "field": "allowed_providers",
-            "message": f"unknown providers {unknown_allowed}; known: {sorted(known)}",
-        })
-    if default is not None and default not in known:
-        errors.append({"field": "default_provider", "message": f"unknown provider {default!r}"})
-    elif default is not None and default not in allowed:
-        errors.append({
-            "field": "default_provider",
-            "message": "the default provider must be one of the allowed providers",
-        })
-    if allowed and default is None:
-        errors.append({
-            "field": "default_provider",
-            "message": "a default provider is required when providers are allowed",
-        })
-
-    unknown_fallback = [name for name in fallback if name not in known]
-    if unknown_fallback:
-        errors.append({
-            "field": "fallback_providers",
-            "message": f"unknown providers {unknown_fallback}",
-        })
-    stray = [name for name in fallback if name in known and name not in allowed]
-    if stray:
-        errors.append({
-            "field": "fallback_providers",
-            "message": f"fallback providers {stray} are not in the allowed providers",
-        })
-    if default is not None and default in fallback:
-        errors.append({
-            "field": "fallback_providers",
-            "message": "the default provider cannot also be a fallback provider",
-        })
-    if len(set(fallback)) != len(fallback):
-        errors.append({"field": "fallback_providers", "message": "duplicate fallback providers"})
-    return errors
 
 
 async def set_provider_enabled(

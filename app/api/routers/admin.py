@@ -24,7 +24,8 @@ from app.core.errors import NotFound
 from app.core.models import ActorType
 from app.core.redis import get_redis
 from app.core.security import AuthContext, Scope, require_scope
-from app.services import clients_service, routing
+from app.services import clients as client_service
+from app.services import routing
 
 # One dependency object, so FastAPI's per-request cache authenticates only once.
 require_admin = require_scope(Scope.ADMIN)
@@ -133,8 +134,8 @@ class ProviderPatch(BaseModel):
 
 @router.get("/clients", response_model=ClientList, summary="List clients")
 async def list_clients(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
-    clients = await clients_service.list_clients(session)
-    return {"items": [clients_service.client_to_dict(c) for c in clients]}
+    clients = await client_service.list_clients(session)
+    return {"items": [client_service.client_to_dict(c) for c in clients]}
 
 
 @router.post("/clients", response_model=ClientOut, status_code=201, summary="Create a client")
@@ -145,18 +146,18 @@ async def create_client(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
-    client = await clients_service.create_client(
+    client = await client_service.create_client(
         session, settings, actor_for(request, auth), **body.model_dump()
     )
     await session.commit()
-    return clients_service.client_to_dict(client)
+    return client_service.client_to_dict(client)
 
 
 @router.get("/clients/{client_id}", response_model=ClientOut, summary="Get a client")
 async def get_client(
     client_id: uuid.UUID, session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any]:
-    return clients_service.client_to_dict(await clients_service.get_client(session, client_id))
+    return client_service.client_to_dict(await client_service.get_client(session, client_id))
 
 
 @router.patch("/clients/{client_id}", response_model=ClientOut, summary="Update a client")
@@ -168,12 +169,12 @@ async def update_client(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_app_settings),
 ) -> dict[str, Any]:
-    client = await clients_service.get_client(session, client_id)
-    client = await clients_service.update_client(
+    client = await client_service.get_client(session, client_id)
+    client = await client_service.update_client(
         session, settings, actor_for(request, auth), client, body.model_dump(exclude_unset=True)
     )
     await session.commit()
-    return clients_service.client_to_dict(client)
+    return client_service.client_to_dict(client)
 
 
 # --- keys -----------------------------------------------------------------------------------
@@ -183,9 +184,9 @@ async def update_client(
 async def list_keys(
     client_id: uuid.UUID, session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any]:
-    await clients_service.get_client(session, client_id)
-    keys = await clients_service.list_keys(session, client_id)
-    return {"items": [clients_service.key_to_dict(k) for k in keys]}
+    await client_service.get_client(session, client_id)
+    keys = await client_service.list_keys(session, client_id)
+    return {"items": [client_service.key_to_dict(k) for k in keys]}
 
 
 @router.post(
@@ -201,12 +202,12 @@ async def create_key(
     auth: AuthContext = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    client = await clients_service.get_client(session, client_id)
-    api_key, secret = await clients_service.create_key(
+    client = await client_service.get_client(session, client_id)
+    api_key, secret = await client_service.create_key(
         session, actor_for(request, auth), client, body.name, body.scopes
     )
     await session.commit()
-    return {**clients_service.key_to_dict(api_key), "key": secret}
+    return {**client_service.key_to_dict(api_key), "key": secret}
 
 
 @router.delete("/keys/{key_id}", response_model=KeyOut, summary="Revoke a key")
@@ -216,9 +217,9 @@ async def revoke_key(
     auth: AuthContext = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    api_key = await clients_service.revoke_key(session, actor_for(request, auth), key_id)
+    api_key = await client_service.revoke_key(session, actor_for(request, auth), key_id)
     await session.commit()
-    return clients_service.key_to_dict(api_key)
+    return client_service.key_to_dict(api_key)
 
 
 # --- providers ------------------------------------------------------------------------------

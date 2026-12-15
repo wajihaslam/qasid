@@ -17,7 +17,10 @@ HSTS_VALUE = "max-age=31536000; includeSubDomains"
 class SecurityHeadersMiddleware:
     """Adds security headers to every HTTP response.
 
-    ``csp`` is set only when given (the admin app). ``Cache-Control: no-store`` is added to
+    ``csp`` is set only when given (the admin app). A route that sets its own
+    Content-Security-Policy or X-Frame-Options keeps them: only the admin preview route does,
+    to frame template HTML under a stricter, inline-CSS-only policy (app/admin/pages/preview.py).
+    ``Cache-Control: no-store`` is added to
     every response except paths under ``cacheable_prefixes`` (static files), unless the
     route set its own Cache-Control. HSTS is added when ``hsts`` is true (production).
     """
@@ -44,9 +47,10 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                if self.csp:
+                if self.csp and "content-security-policy" not in headers:
                     headers["Content-Security-Policy"] = self.csp
-                headers["X-Frame-Options"] = "DENY"
+                if "x-frame-options" not in headers:
+                    headers["X-Frame-Options"] = "DENY"
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "no-referrer"
                 if not cacheable and "cache-control" not in headers:

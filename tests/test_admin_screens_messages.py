@@ -200,7 +200,10 @@ async def test_detail_shows_fields_masked_bodies_and_events(
 
     frames = re.findall(r"<iframe([^>]*)>", page.text)
     assert len(frames) == 1 and 'sandbox=""' in frames[0] and "allow-" not in frames[0]
-    assert "srcdoc=" in frames[0] and "••••••" in html.unescape(frames[0])
+    src = re.search(r'src="(/preview/[^"]+)"', frames[0])
+    assert src and "srcdoc" not in frames[0]
+    framed = await web.get(src.group(1))
+    assert framed.status_code == 200 and "••••••" in framed.text
     assert executable_scripts(page.text) == []
     assert '<pre class="preview-text">Code ••••••</pre>' in page.text
     assert "Sensitive values are masked" in page.text

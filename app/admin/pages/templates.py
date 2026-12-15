@@ -3,9 +3,10 @@
 Everything goes through ``app.services.templates_service``, which validates, versions and
 audits. Viewers can read templates and versions; editors and admins can save and publish.
 
-Rendered HTML is only ever shown inside ``<iframe sandbox="" srcdoc="...">`` (see
-_preview.html), so a script in a template can never run in the admin's browser, and the
-preview always shows the masked rendering, so sensitive variables appear as "••••••".
+Rendered HTML is only ever shown inside ``<iframe sandbox="" src="/preview/<token>">`` (see
+app/admin/pages/preview.py and _preview.html), so a script in a template can never run in
+the admin's browser, and the preview always shows the masked rendering, so sensitive
+variables appear as "••••••".
 """
 
 from __future__ import annotations
@@ -16,15 +17,18 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 from app.admin.common import actor_labels, choose_client, client_by_name
+from app.admin.pages.preview import preview_src
 from app.admin.security import AdminContext, PageError, client_ip, require_role
 from app.admin.web import render
 from app.core.db import get_session
 from app.core.models import AdminRole, Client, Template, TemplateVersion
+from app.core.redis import get_redis
 from app.rendering.engine import (
     MissingVariablesError,
     RenderError,
@@ -152,33 +156,41 @@ def form_from_version(template: Template, version: TemplateVersion) -> EditorFor
 # --- preview -----------------------------------------------------------------------------
 
 
-def preview_context(result: RenderResult | None, sample_names: Sequence[str],
-                    errors: Sequence[str] = ()) -> dict[str, Any]:
-    """Only the masked rendering is ever handed to the page."""
+async def preview_context(
+    redis: Redis,
+    admin: AdminContext,
+    result: RenderResult | None,
+    sample_names: Sequence[str],
+    errors: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Only the masked rendering is ever handed to the page; its HTML goes to the iframe
+    through a preview token (app/admin/pages/preview.py), never into the page itself."""
     masked = result.masked if result is not None else None
     return {
         "preview": masked,
+        "preview_src": await preview_src(redis, admin, masked.html if masked else None),
         "has_sensitive": bool(result and result.has_sensitive),
         "sample_names": list(sample_names),
         "preview_errors": list(errors),
     }
 
 
-def render_preview(form: EditorForm) -> dict[str, Any]:
+async def render_preview(form: EditorForm, redis: Redis, admin: AdminContext) -> dict[str, Any]:
     specs, _ = form.specs()
     try:
         result, sample_names = templates_service.preview_content(
             form.values["subject"], form.values["html"], form.values["text"], specs
         )
     except TemplateValidationError as exc:
-        return preview_context(None, [], [f"{e['field']}: {e['message']}" for e in exc.errors])
+        errors = [f"{e['field']}: {e['message']}" for e in exc.errors]
+        return await preview_context(redis, admin, None, [], errors)
     except MissingVariablesError as exc:
-        return preview_context(None, [], [
+        return await preview_context(redis, admin, None, [], [
             "Give these required variables a sample to preview: " + ", ".join(exc.missing)
         ])
     except RenderError as exc:
-        return preview_context(None, [], [f"{exc.field}: {exc.message}"])
-    return preview_context(result, sample_names)
+        return await preview_context(redis, admin, None, [], [f"{exc.field}: {exc.message}"])
+    return await preview_context(redis, admin, result, sample_names)
 
 
 # --- pages -------------------------------------------------------------------------------
@@ -396,6 +408,7 @@ async def version_page(
     number: int,
     admin: AdminContext = Depends(require_role(AdminRole.VIEWER)),
     db: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
 ) -> Response:
     client = await client_by_name(db, client_name)
     template, version = await _version_or_404(db, client, key, number)
@@ -407,7 +420,7 @@ async def version_page(
         "form": form,
         "labels": await actor_labels(db, [version.created_by]),
         "can_edit": admin.can(AdminRole.EDITOR),
-        **render_preview(form),
+        **await render_preview(form, redis, admin),
     })
 
 
@@ -472,7 +485,9 @@ async def remove_row(admin: AdminContext = Depends(require_role(AdminRole.EDITOR
 
 @router.post(PREVIEW_PATH)
 async def preview(
-    request: Request, admin: AdminContext = Depends(require_role(AdminRole.EDITOR))
+    request: Request,
+    admin: AdminContext = Depends(require_role(AdminRole.EDITOR)),
+    redis: Redis = Depends(get_redis),
 ) -> Response:
     form = parse_form(await request.form())
-    return render(request, "_preview.html", render_preview(form))
+    return render(request, "_preview.html", await render_preview(form, redis, admin))
