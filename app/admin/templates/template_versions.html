@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ template.key }} versions{% endblock %}
+{% block content %}
+{% set base = "/templates/" ~ client.name ~ "/" ~ template.key %}
+<p class="crumbs"><a href="/templates?client={{ client.name|urlencode }}">Templates</a> · {{ client.name }}</p>
+<div class="page-head">
+  <h1><code>{{ template.key }}</code> versions</h1>
+  {% if can_edit %}<a class="button" href="{{ base }}">Edit</a>{% endif %}
+</div>
+<p>{{ template.name }}{% if template.description %} <span class="muted">— {{ template.description }}</span>{% endif %}</p>
+{% if saved %}<p class="success" role="status">Saved version v{{ saved }}{% if published %} and published it{% endif %}.</p>
+{% elif published %}<p class="success" role="status">Published version v{{ published }}.</p>{% endif %}
+
+<table class="table" id="versions">
+  <thead>
+    <tr><th scope="col">Version</th><th scope="col">Created by</th><th scope="col">Created</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+  </thead>
+  <tbody>
+    {% for v in versions %}
+    <tr id="version-{{ v.version }}">
+      <td><a href="{{ base }}/versions/{{ v.version }}">v{{ v.version }}</a></td>
+      <td>{{ labels.get(v.created_by, v.created_by or '') }}</td>
+      <td>{{ v.created_at|dt }}</td>
+      <td>{% if v.version == template.published_version %}<span class="badge ok">published</span>{% endif %}</td>
+      <td class="actions">
+        <a href="{{ base }}/versions/{{ v.version }}">View</a>
+        {% if can_edit and v.version != template.published_version %}
+        <a href="{{ base }}/versions/{{ v.version }}/publish">{% if template.published_version and v.version < template.published_version %}Roll back to this{% else %}Publish{% endif %}</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -12,6 +12,7 @@ from typing import Any
 import fakeredis
 import pyotp
 import pytest
+from arq.connections import ArqRedis
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.core.audit import CLI_ACTOR
 from app.core.config import Settings
 from app.core.models import AdminSession, AdminUser, AuditLog
+from app.core.redis import arq_redis_from_pool
 from app.services import admin_auth
 from tests.conftest import make_settings
 
@@ -45,8 +47,9 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-async def redis() -> AsyncIterator[fakeredis.FakeAsyncRedis]:
-    client = fakeredis.FakeAsyncRedis(decode_responses=True)
+async def redis() -> AsyncIterator[ArqRedis]:
+    """The admin app's shared client: an ArqRedis (bytes responses) over fakeredis."""
+    client = arq_redis_from_pool(fakeredis.FakeAsyncRedis().connection_pool)
     yield client
     await client.aclose()
 

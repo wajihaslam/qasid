@@ -13,9 +13,9 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.admin.pages.providers import quota_key
 from app.core.config import Settings
-from app.core.models import AuditLog, ProviderSetting
+from app.core.models import AdminUser, AuditLog, ProviderSetting
+from app.services.quota import quota_key, today
 from tests.test_admin_support import (  # noqa: F401 - fixtures
     MakeUser,
     admin_app,
@@ -52,7 +52,7 @@ async def sign_in(web: AsyncClient, redis: Any, make_user: MakeUser, role: str) 
 
 def test_quota_key_matches_spec() -> None:
     moment = datetime(2026, 1, 2, 23, 59, tzinfo=UTC)
-    assert quota_key("resend", moment) == "quota:resend:2026-01-02"
+    assert quota_key("resend", today(moment)) == "quota:resend:2026-01-02"
 
 
 async def test_page_lists_every_provider_with_status_and_usage(
@@ -104,7 +104,9 @@ async def test_admin_toggles_with_htmx_and_audit(
         .where(ProviderSetting.name == "console")
         .execution_options(populate_existing=True)
     )
-    assert setting is not None and setting.enabled and setting.updated_by == "u-admin"
+    admin_id = await session.scalar(select(AdminUser.id).where(AdminUser.username == "u-admin"))
+    # routing.set_provider_enabled records who switched it as "<actor type>:<actor id>".
+    assert setting is not None and setting.enabled and setting.updated_by == f"admin:{admin_id}"
 
     entries = (
         await session.scalars(select(AuditLog).where(AuditLog.action == "provider.toggle"))

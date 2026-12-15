@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,16 @@ if TYPE_CHECKING:
     from app.admin.security import AdminContext
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+def format_datetime(value: datetime | None) -> str:
+    """Times are stored in UTC and shown in UTC."""
+    if value is None:
+        return ""
+    return value.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+templates.env.filters["dt"] = format_datetime
 
 
 @dataclass(frozen=True)

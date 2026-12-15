@@ -1,0 +1,11 @@
+{# The client selector at the top of Templates. Needs: choice (ClientChoice), action. #}
+<form method="get" action="{{ action }}" class="client-select" id="client-select">
+  <label>Client
+    <select name="client" data-autosubmit>
+      {% for c in choice.clients %}
+      <option value="{{ c.name }}"{% if choice.selected and c.id == choice.selected.id %} selected{% endif %}>{{ c.name }}{% if not c.is_active %} (inactive){% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="secondary">Show</button>
+</form>
