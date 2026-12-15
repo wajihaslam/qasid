@@ -17,6 +17,7 @@ When code and these files disagree, the code wins, then [../SPEC.md](../SPEC.md)
 | 6 | [06-testing.md](06-testing.md) | Unit/integration test suite, CI, smoke test, manual checks |
 | 7 | [07-integration-prerequisites.md](07-integration-prerequisites.md) | Everything that must be true before a client system can send real email |
 | 8 | [08-rust-integration.md](08-rust-integration.md) | Rust sample code: client module, usage, error handling, tests |
+| — | [../postman/](../postman/) | Postman collection (every API operation, with tests) and local/production environments; see 04 §4.13 |
 
 Related documents already in the repo (not duplicated here, linked where relevant):
 

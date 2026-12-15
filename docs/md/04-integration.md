@@ -254,7 +254,41 @@ Rust: [08-rust-integration.md](08-rust-integration.md) has a complete, tested cl
 example and tests. Acme-specific variables and resend limits are in
 [../ACME_INTEGRATION.md](../ACME_INTEGRATION.md).
 
-## 4.13 Integration checklist (for the client team)
+## 4.13 Postman collection
+
+[../postman/](../postman/) holds a Postman collection (v2.1) covering every API operation
+(32 requests) with test scripts, and two environments:
+
+| File | Use |
+|---|---|
+| `qasid.postman_collection.json` | Folders: Health, Messages (send key), Error examples, Templates (template key), Admin (admin key) |
+| `qasid-local.postman_environment.json` | Dev stack: `base_url = http://127.0.0.1:48250` |
+| `qasid-production.postman_environment.json` | Production through an SSH tunnel (`ssh -L 48250:127.0.0.1:48250 server`) |
+
+1. In Postman: Import → select the three files.
+2. Choose an environment and fill `send_key`, `template_key` and `admin_key` (secret,
+   *current value* only, so they are never synced or shared). `create-client` prints the
+   first two; `python -m app.cli bootstrap-admin-key` the third.
+3. Run requests one by one, or a folder with the Collection Runner. Requests pass ids on
+   (`message_id`, `template_version`, `client_id`, `key_id`) through collection variables.
+
+"Send OTP" keeps its `Idempotency-Key` between runs, so sending it twice shows the 200
+repeat; clear the `idempotency_key` collection variable to send a new one. The Admin folder
+creates a client named `postman-demo` (clients cannot be deleted; disable it with PATCH).
+
+From the command line (Newman), against the dev stack:
+
+```sh
+docker run --rm --network qasid_default -v "$PWD/docs/postman:/etc/newman:ro" postman/newman:6-alpine \
+  run qasid.postman_collection.json -e qasid-local.postman_environment.json \
+  --env-var base_url=http://api:8000 --env-var send_key=qk_... \
+  --env-var template_key=qk_... --env-var admin_key=qk_...
+```
+
+Checked on 2026-12-15 against a fresh dev stack: 32 requests, 55 assertions, all passing;
+the four test emails arrived in Mailpit.
+
+## 4.14 Integration checklist (for the client team)
 
 - [ ] Base URL and send key loaded from secret storage / environment
 - [ ] `Idempotency-Key` derived from the business event id

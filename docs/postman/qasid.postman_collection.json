@@ -1,0 +1,1461 @@
+{
+  "info": {
+    "name": "Qasid API v1",
+    "_postman_id": "6b1f0d1e-6f5a-4c51-9d2e-7a6f3c0b9a10",
+    "description": "Qasid: multi-tenant transactional email API (v1). Contract: docs/SPEC.md section 8, docs/openapi.json; guide: docs/md/04-integration.md.\n\nSetup: import this collection and an environment from docs/postman/, select the environment, and fill in the keys (current value only, never shared):\n- send_key: the client's send key (create-client prints it)\n- template_key: the client's template key\n- admin_key: an admin-scope key (python -m app.cli bootstrap-admin-key)\n\nErrors are RFC 9457 problem details (application/problem+json). Run folder by folder; requests save message_id, template_version, client_id and key_id for the next ones.\n\nLocal: emails sent through smtp_mailpit appear at http://127.0.0.1:48251.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{send_key}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "message_id",
+      "value": ""
+    },
+    {
+      "key": "idempotency_key",
+      "value": ""
+    },
+    {
+      "key": "template_key_name",
+      "value": "postman-demo"
+    },
+    {
+      "key": "template_version",
+      "value": "1"
+    },
+    {
+      "key": "client_id",
+      "value": ""
+    },
+    {
+      "key": "key_id",
+      "value": ""
+    },
+    {
+      "key": "provider_name",
+      "value": "console"
+    },
+    {
+      "key": "customer_name_literal",
+      "value": "{{ customer_name }}"
+    },
+    {
+      "key": "code_literal",
+      "value": "{{ code }}"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Health",
+      "description": "No authentication.",
+      "auth": {
+        "type": "noauth"
+      },
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"database ok\", () => pm.expect(pm.response.json().database).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Messages (send key)",
+      "description": "Scopes messages:send and messages:read. Uses {{send_key}}. A send returns 202 with the queued message; Qasid delivers it in the background.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{send_key}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Send OTP (otp-code template)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}",
+                "description": "Same key again = same message, nothing re-sent (max 200 chars)"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "description": "otp_code is a sensitive variable: Qasid stores and returns it only as ••••••. Send the request a second time unchanged: 200 and the same message (idempotent). Clear the idempotency_key collection variable to send a new one.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"template\": \"otp-code\",\n  \"variables\": {\n    \"otp_code\": \"482913\",\n    \"expires_in_minutes\": 10,\n    \"customer_name\": \"Ali\",\n    \"purpose\": \"verify your email address\"\n  },\n  \"metadata\": {\n    \"otp_request_id\": \"{{idempotency_key}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh key per run. Re-send the request unchanged to see the 200 idempotent repeat:",
+                  "// the key is only replaced when it is empty.",
+                  "if (!pm.collectionVariables.get(\"idempotency_key\")) {",
+                  "    pm.collectionVariables.set(\"idempotency_key\", \"postman-\" + pm.variables.replaceIn(\"{{$guid}}\"));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202 or 200\", () => pm.expect(pm.response.code).to.be.oneOf([202, 200]));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"message has an id and a status\", () => {",
+                  "    pm.expect(m.id).to.be.a(\"string\");",
+                  "    pm.expect([\"queued\", \"sending\", \"sent\", \"failed\"]).to.include(m.status);",
+                  "});",
+                  "pm.collectionVariables.set(\"message_id\", m.id);",
+                  "console.log(pm.response.code === 202 ? \"new message \" + m.id : \"idempotent repeat of \" + m.id);",
+                  "pm.test(\"the code is masked in the response\", () => pm.expect(pm.response.text()).to.not.include(\"482913\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send welcome",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "welcome-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "description": "In Acme use welcome-<customer id> as the key, so a customer can never get two welcomes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"template\": \"welcome\",\n  \"variables\": {\n    \"customer_name\": \"Ali\",\n    \"login_url\": \"https://onboarding.example.com\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202 or 200\", () => pm.expect(pm.response.code).to.be.oneOf([202, 200]));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"message has an id and a status\", () => {",
+                  "    pm.expect(m.id).to.be.a(\"string\");",
+                  "    pm.expect([\"queued\", \"sending\", \"sent\", \"failed\"]).to.include(m.status);",
+                  "});",
+                  "pm.collectionVariables.set(\"message_id\", m.id);",
+                  "console.log(pm.response.code === 202 ? \"new message \" + m.id : \"idempotent repeat of \" + m.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send security notice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "security-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"template\": \"security-notice\",\n  \"variables\": {\n    \"event_description\": \"Your account password was changed.\",\n    \"event_time\": \"15 Dec 2026, 10:42 PKT\",\n    \"customer_name\": \"Ali\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202 or 200\", () => pm.expect(pm.response.code).to.be.oneOf([202, 200]));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"message has an id and a status\", () => {",
+                  "    pm.expect(m.id).to.be.a(\"string\");",
+                  "    pm.expect([\"queued\", \"sending\", \"sent\", \"failed\"]).to.include(m.status);",
+                  "});",
+                  "pm.collectionVariables.set(\"message_id\", m.id);",
+                  "console.log(pm.response.code === 202 ? \"new message \" + m.id : \"idempotent repeat of \" + m.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send raw content (no template)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "raw-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"subject\": \"Hello from Postman\",\n  \"html\": \"<p>Hello <b>there</b></p>\",\n  \"text\": \"Hello there\",\n  \"metadata\": {\n    \"source\": \"postman\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 202 or 200\", () => pm.expect(pm.response.code).to.be.oneOf([202, 200]));",
+                  "const m = pm.response.json();",
+                  "pm.test(\"message has an id and a status\", () => {",
+                  "    pm.expect(m.id).to.be.a(\"string\");",
+                  "    pm.expect([\"queued\", \"sending\", \"sent\", \"failed\"]).to.include(m.status);",
+                  "});",
+                  "pm.collectionVariables.set(\"message_id\", m.id);",
+                  "console.log(pm.response.code === 202 ? \"new message \" + m.id : \"idempotent repeat of \" + m.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get message status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/messages/{{message_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages",
+                "{{message_id}}"
+              ]
+            },
+            "description": "Run a few seconds after a send: queued → sending → sent (or failed with last_error)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"same message\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"message_id\")));",
+                  "console.log(\"status: \" + pm.response.json().status + \", provider: \" + pm.response.json().provider_used);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List recent messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/messages?status=&limit=20",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "description": "queued, sending, sent or failed; empty = all",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "1-200, default 50"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"items list\", () => pm.expect(pm.response.json().items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List my providers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/providers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "providers"
+              ]
+            },
+            "description": "Scope providers:read. name, available, is_default, fallback_position."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"items list\", () => pm.expect(pm.response.json().items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Error examples (send key)",
+      "description": "Each request shows one RFC 9457 problem response. None of these send an email.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{send_key}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "401 - no API key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"subject\": \"x\",\n  \"text\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 401\", () => pm.response.to.have.status(401));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(401);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:unauthorized\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - missing template variable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "err-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"template\": \"otp-code\",\n  \"variables\": {\n    \"otp_code\": \"000000\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(422);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:missing-variables\");",
+                  "});",
+                  "pm.test(\"names the missing variable\", () => pm.expect(pm.response.json().missing).to.include(\"expires_in_minutes\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - sender domain not allowed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "err-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"from_email\": \"someone@not-allowed.example\",\n  \"subject\": \"x\",\n  \"text\": \"x\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(422);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:sender-domain-not-allowed\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - validation error (template and subject)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"not-an-email\"\n  ],\n  \"template\": \"otp-code\",\n  \"subject\": \"both is not allowed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(422);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:validation-error\");",
+                  "});",
+                  "pm.test(\"lists the fields\", () => pm.expect(pm.response.json().errors).to.be.an(\"array\").that.is.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - unknown template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "err-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"template\": \"no-such-template\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(422);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:template-not-found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "422 - provider not allowed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "err-{{$guid}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/messages",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"{{test_recipient}}\"\n  ],\n  \"subject\": \"x\",\n  \"text\": \"x\",\n  \"provider\": \"not_a_provider\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(422);",
+                  "    pm.expect(p.type).to.eql(\"urn:qasid:problem:provider-not-allowed\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - unknown message id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/messages/00000000-0000-0000-0000-000000000000",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "messages",
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"problem details\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/problem+json\");",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.status).to.eql(404);",
+                  "    ",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Templates (template key)",
+      "description": "Scopes templates:read and templates:write. Uses {{template_key}}. Every save creates a new immutable version; only the published version is used for sending. The demo template uses {{template_key_name}} (default postman-demo).",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{template_key}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "List templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create template (published)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/templates",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates"
+              ]
+            },
+            "description": "Jinja2 variables are written {{ name }} in the template. Postman would replace {{name}} itself, so the body uses the collection variables customer_name_literal and code_literal, which hold the text \"{{ customer_name }}\" and \"{{ code }}\".",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"key\": \"{{template_key_name}}\",\n  \"name\": \"Postman demo\",\n  \"description\": \"Created from the Postman collection\",\n  \"subject\": \"Hello {{customer_name_literal}}\",\n  \"html\": \"<p>Hello {{customer_name_literal}}, your code is <b>{{code_literal}}</b>.</p>\",\n  \"text\": \"Hello {{customer_name_literal}}, your code is {{code_literal}}.\",\n  \"variables\": [\n    {\n      \"name\": \"customer_name\",\n      \"required\": true,\n      \"sensitive\": false,\n      \"sample\": \"Ali\"\n    },\n    {\n      \"name\": \"code\",\n      \"required\": true,\n      \"sensitive\": true,\n      \"sample\": \"123456\"\n    }\n  ],\n  \"publish\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 or 409\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));",
+                  "if (pm.response.code === 409) console.log(\"template already exists; run Delete template first to start over\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get template",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update template (new version, not published)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman demo\",\n  \"description\": \"Created from the Postman collection\",\n  \"subject\": \"Hi {{customer_name_literal}} (v2)\",\n  \"html\": \"<p>Hello {{customer_name_literal}}, your code is <b>{{code_literal}}</b>.</p>\",\n  \"text\": \"Hello {{customer_name_literal}}, your code is {{code_literal}}.\",\n  \"variables\": [\n    {\n      \"name\": \"customer_name\",\n      \"required\": true,\n      \"sensitive\": false,\n      \"sample\": \"Ali\"\n    },\n    {\n      \"name\": \"code\",\n      \"required\": true,\n      \"sensitive\": true,\n      \"sample\": \"123456\"\n    }\n  ],\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const t = pm.response.json();",
+                  "pm.collectionVariables.set(\"template_version\", t.latest_version);",
+                  "pm.test(\"latest is newer than published\", () => pm.expect(t.latest_version).to.be.above(t.published_version));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List versions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}/versions",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}",
+                "versions"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview (with samples)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}/preview",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}",
+                "preview"
+              ]
+            },
+            "description": "Renders a version with given variables or the samples. masked shows what Qasid stores.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": {{template_version}},\n  \"use_samples\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"sensitive values are masked\", () => pm.expect(pm.response.json().masked.text).to.include(\"••••••\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish version",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}/versions/{{template_version}}/publish",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}",
+                "versions",
+                "{{template_version}}",
+                "publish"
+              ]
+            },
+            "description": "Publishing an older version is a rollback."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete template",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/templates/{{template_key_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "templates",
+                "{{template_key_name}}"
+              ]
+            },
+            "description": "Deletes the template and all its versions. Sent messages keep their masked copies."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 204 or 404\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Admin (admin key)",
+      "description": "Scope admin, for operators only. Uses {{admin_key}} (python -m app.cli bootstrap-admin-key). Create client → create key → revoke key, chaining ids through collection variables.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{admin_key}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "List clients",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const acme = pm.response.json().items.find(c => c.name === \"acme\");",
+                  "if (acme) pm.collectionVariables.set(\"client_id\", acme.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create client",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients"
+              ]
+            },
+            "description": "Clients cannot be deleted in v1; disable them with PATCH is_active=false. 422 if the name exists or a provider is not configured.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"postman-demo\",\n  \"allowed_providers\": [\n    \"console\"\n  ],\n  \"default_provider\": \"console\",\n  \"fallback_providers\": [],\n  \"default_from_email\": \"no-reply@example.com\",\n  \"default_from_name\": \"Postman demo\",\n  \"allowed_sender_domains\": [\n    \"example.com\"\n  ],\n  \"rate_limit_per_minute\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201 or 422\", () => pm.expect(pm.response.code).to.be.oneOf([201, 422]));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"client_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get client",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients/{{client_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients",
+                "{{client_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update client (routing, limits, disable)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients/{{client_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients",
+                "{{client_id}}"
+              ]
+            },
+            "description": "Only the fields sent change. Set is_active=false to disable a client (its keys then get 403).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rate_limit_per_minute\": 60,\n  \"fallback_providers\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List client keys",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients/{{client_id}}/keys",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients",
+                "{{client_id}}",
+                "keys"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/clients/{{client_id}}/keys",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "clients",
+                "{{client_id}}",
+                "keys"
+              ]
+            },
+            "description": "The full key is in this response only. Scopes: messages:send, messages:read, templates:read, templates:write, providers:read, admin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"postman-{{$timestamp}}\",\n  \"scopes\": [\n    \"messages:send\",\n    \"messages:read\",\n    \"providers:read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 201\", () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "const k = pm.response.json();",
+                  "pm.collectionVariables.set(\"key_id\", k.id);",
+                  "pm.test(\"full key returned once\", () => pm.expect(k.key).to.match(/^qk_/));",
+                  "console.log(\"New key (shown only now): store it safely; prefix \" + k.prefix);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke key",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/keys/{{key_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "keys",
+                "{{key_id}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"revoked\", () => pm.expect(pm.response.json().revoked_at).to.not.be.null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Provider status and usage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/providers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers"
+              ]
+            },
+            "description": "configured, enabled, available, usage_today, daily_limit for every provider."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test(\"items list\", () => pm.expect(pm.response.json().items).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Switch provider off / on",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/providers/{{provider_name}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "providers",
+                "{{provider_name}}"
+              ]
+            },
+            "description": "Global switch. Set enabled=false during a provider outage; messages then use each client's fallback.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 200\", () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
