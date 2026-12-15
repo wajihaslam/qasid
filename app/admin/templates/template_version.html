@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ template.key }} v{{ version.version }}{% endblock %}
+{% block content %}
+{% set base = "/templates/" ~ client.name ~ "/" ~ template.key %}
+<p class="crumbs"><a href="/templates?client={{ client.name|urlencode }}">Templates</a> · {{ client.name }} · <a href="{{ base }}/versions">{{ template.key }} versions</a></p>
+<div class="page-head">
+  <h1><code>{{ template.key }}</code> v{{ version.version }}
+    {% if version.version == template.published_version %}<span class="badge ok">published</span>{% endif %}</h1>
+  {% if can_edit and version.version != template.published_version %}
+  <a class="button" href="{{ base }}/versions/{{ version.version }}/publish">Publish this version</a>
+  {% endif %}
+</div>
+<p class="muted">Created {{ version.created_at|dt }} by {{ labels.get(version.created_by, version.created_by or 'unknown') }}. Read only: every version is immutable.</p>
+
+<div class="editor-layout">
+  <section class="readonly">
+    <h2>Subject</h2>
+    <pre class="source">{{ form.values.subject }}</pre>
+    {% if form.values.html %}<h2>HTML source</h2><pre class="source">{{ form.values.html }}</pre>{% endif %}
+    {% if form.values.text %}<h2>Text source</h2><pre class="source">{{ form.values.text }}</pre>{% endif %}
+    <h2>Variables</h2>
+    {% if form.rows %}
+    <table class="table compact">
+      <thead><tr><th scope="col">Name</th><th scope="col">Required</th><th scope="col">Sensitive</th><th scope="col">Sample</th></tr></thead>
+      <tbody>
+        {% for row in form.rows %}
+        <tr><td><code>{{ row.name }}</code></td><td>{{ 'yes' if row.required else 'no' }}</td><td>{{ 'yes' if row.sensitive else 'no' }}</td><td>{{ row.sample }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted">None.</p>{% endif %}
+  </section>
+  <aside class="preview-pane" aria-label="Preview">
+    <h2>Preview</h2>
+    {% include "_preview.html" %}
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# One editable variable row. Needs: row (VariableRow), remove_row_path. #}
+<tr class="variable-row" id="var-{{ row.rid }}">
+  <td>
+    <input type="text" name="var-{{ row.rid }}-name" value="{{ row.name }}" aria-label="Variable name" autocomplete="off" spellcheck="false">
+    {% for e in row.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+  </td>
+  <td class="center"><input type="checkbox" name="var-{{ row.rid }}-required" aria-label="Required"{% if row.required %} checked{% endif %}></td>
+  <td class="center"><input type="checkbox" name="var-{{ row.rid }}-sensitive" aria-label="Sensitive"{% if row.sensitive %} checked{% endif %}></td>
+  <td><input type="text" name="var-{{ row.rid }}-sample" value="{{ row.sample }}" aria-label="Sample value" autocomplete="off"></td>
+  <td><button type="button" class="secondary" hx-get="{{ remove_row_path }}" hx-target="closest tr" hx-swap="delete">Remove</button></td>
+</tr>

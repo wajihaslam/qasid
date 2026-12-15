@@ -1,0 +1,28 @@
+{
+  "key": "welcome",
+  "name": "Welcome",
+  "description": "Sent after a customer completes registration or onboarding.",
+  "subject": "Welcome to Acme, {{ customer_name }}",
+  "text": "Hi {{ customer_name }},\n\nYour Acme account is ready. You can sign in at any time here:\n\n{{ login_url }}\n\nIf you have any questions, contact us at {{ support_email | default(\"support@example.com\") }}.\n\nThe Acme team\n",
+  "html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Welcome to Acme</title>\n</head>\n<body style=\"margin:0;padding:0;background-color:#f3f4f6;\">\n<div style=\"background-color:#f3f4f6;padding:32px 16px;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;\">\n<table role=\"presentation\" width=\"600\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;margin:0 auto;border-collapse:collapse;font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;\">\n<tr>\n<td style=\"background-color:#ffffff;border-radius:8px 8px 0 0;padding:32px 40px 0 40px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:0.5px;color:#111827;\">Acme</td>\n</tr>\n<tr>\n<td style=\"background-color:#ffffff;border-radius:0 0 8px 8px;padding:24px 40px 32px 40px;\">\n<p style=\"margin:0 0 16px 0;font-size:16px;line-height:24px;color:#1f2937;\">Hi {{ customer_name }},</p>\n<p style=\"margin:0 0 16px 0;font-size:16px;line-height:24px;color:#1f2937;\">Your Acme account is ready. You can sign in at any time here:</p>\n<p style=\"margin:8px 0 12px 0;\"><a href=\"{{ login_url }}\" style=\"display:inline-block;padding:12px 24px;background-color:#111827;border-radius:6px;color:#ffffff;font-size:16px;line-height:24px;font-weight:600;text-decoration:none;\">Sign in to Acme</a></p>\n<p style=\"margin:0 0 16px 0;font-size:14px;line-height:20px;color:#4b5563;word-break:break-all;\">{{ login_url }}</p>\n<p style=\"margin:0 0 16px 0;font-size:16px;line-height:24px;color:#1f2937;\">If you have any questions, contact us at {{ support_email | default(\"support@example.com\") }}.</p>\n<p style=\"margin:0;font-size:16px;line-height:24px;color:#1f2937;\">The Acme team</p>\n</td>\n</tr>\n<tr>\n<td style=\"padding:24px 40px 0 40px;font-size:12px;line-height:18px;color:#6b7280;text-align:center;\">You received this email because you have a Acme account.</td>\n</tr>\n</table>\n</div>\n</body>\n</html>\n",
+  "variables": [
+    {
+      "name": "customer_name",
+      "required": true,
+      "sensitive": false,
+      "sample": "Ali"
+    },
+    {
+      "name": "login_url",
+      "required": true,
+      "sensitive": false,
+      "sample": "https://onboarding.example.com"
+    },
+    {
+      "name": "support_email",
+      "required": false,
+      "sensitive": false,
+      "sample": "support@example.com"
+    }
+  ]
+}

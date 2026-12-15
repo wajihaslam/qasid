@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Message {{ m.id }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/messages?client={{ client.name|urlencode }}">Messages</a> · {{ client.name }}</p>
+<div class="page-head">
+  <h1>Message <span class="badge {{ m.status }}">{{ m.status }}</span></h1>
+</div>
+{% if retried %}<p class="success" role="status">The message was queued again.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+{% if is_failed %}
+<section class="retry" id="retry">
+  {% if can_retry %}
+  <form method="post" action="/messages/{{ m.id }}/retry">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Retry</button>
+    <span class="muted">Sends the stored content again through the client's providers.</span>
+  </form>
+  {% elif retry_refusal %}
+  <p class="notice">Retry is not possible: {{ retry_refusal }}</p>
+  {% elif not can_edit %}
+  <p class="muted">Only editors and admins can retry messages.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<dl class="fields" id="message-fields">
+  <dt>ID</dt><dd><code>{{ m.id }}</code></dd>
+  <dt>Client</dt><dd>{{ client.name }}</dd>
+  <dt>Status</dt><dd>{{ m.status }}</dd>
+  <dt>From</dt><dd>{% if m.from_name %}{{ m.from_name }} &lt;{{ m.from_email }}&gt;{% else %}{{ m.from_email }}{% endif %}</dd>
+  <dt>Reply-To</dt><dd>{{ m.reply_to or '—' }}</dd>
+  <dt>To</dt><dd>{{ m.to|join(', ') }}</dd>
+  <dt>Cc</dt><dd>{{ m.cc|join(', ') or '—' }}</dd>
+  <dt>Bcc</dt><dd>{{ m.bcc|join(', ') or '—' }}</dd>
+  <dt>Subject</dt><dd>{{ m.subject }}</dd>
+  <dt>Template</dt><dd>{% if m.template_key %}<code>{{ m.template_key }}</code> v{{ m.template_version }}{% else %}— <span class="muted">(raw content)</span>{% endif %}</dd>
+  <dt>Sensitive content</dt><dd>{{ 'yes (masked)' if m.has_sensitive else 'no' }}</dd>
+  <dt>Requested provider</dt><dd>{{ m.requested_provider or '—' }}</dd>
+  <dt>Provider used</dt><dd>{{ m.provider_used or '—' }}</dd>
+  <dt>Provider message ID</dt><dd>{% if m.provider_message_id %}<code>{{ m.provider_message_id }}</code>{% else %}—{% endif %}</dd>
+  <dt>Attempts</dt><dd>{{ m.attempts }}</dd>
+  <dt>Last error</dt><dd>{{ m.last_error or '—' }}</dd>
+  <dt>Idempotency key</dt><dd>{% if m.idempotency_key %}<code>{{ m.idempotency_key }}</code>{% else %}—{% endif %}</dd>
+  <dt>Created</dt><dd>{{ m.created_at|dt }}</dd>
+  <dt>Updated</dt><dd>{{ m.updated_at|dt }}</dd>
+  <dt>Sent</dt><dd>{{ m.sent_at|dt or '—' }}</dd>
+  {% if m.body_purged_at %}<dt>Body purged</dt><dd>{{ m.body_purged_at|dt }}</dd>{% endif %}
+</dl>
+
+<section class="section">
+  <h2>Metadata</h2>
+  {% if metadata %}
+  <table class="table compact" id="metadata">
+    <tbody>{% for k, v in metadata %}<tr><th scope="row"><code>{{ k }}</code></th><td>{{ v }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">None.</p>{% endif %}
+</section>
+
+<section class="section" id="content">
+  <h2>Content</h2>
+  {% if m.body_purged_at %}
+  <p class="notice" id="purged">The body was removed by the retention policy on {{ m.body_purged_at|dt }}.</p>
+  {% else %}
+  {% if m.has_sensitive %}<p class="notice">Sensitive values are masked; the real content was never stored.</p>{% endif %}
+  {% if html_src %}
+  <h3>HTML</h3>
+  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="Message HTML" src="{{ html_src }}"></iframe>
+  {% endif %}
+  {% if m.text_masked %}
+  <h3>Text</h3>
+  <pre class="preview-text">{{ m.text_masked }}</pre>
+  {% endif %}
+  {% if not m.html_masked and not m.text_masked %}<p class="muted">No body stored.</p>{% endif %}
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Events</h2>
+  <ol class="timeline" id="events">
+    {% for e in events %}
+    <li class="event event-{{ e.event }}">
+      <span class="when">{{ e.created_at|dt }}</span>
+      <span class="badge {{ e.event }}">{{ e.event|replace('_', ' ') }}</span>
+      {% if e.provider %}<code>{{ e.provider }}</code>{% endif %}
+      {% if e.detail %}<span class="detail">{{ e.detail }}</span>{% endif %}
+    </li>
+    {% else %}
+    <li class="muted">No events.</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}{% if creating %}New template{% else %}Edit {{ form.values.key }}{% endif %}{% endblock %}
+{% macro field_errors(name) %}{% for e in form.errors.get(name, []) %}<p class="field-error">{{ e }}</p>{% endfor %}{% endmacro %}
+{% block content %}
+<p class="crumbs"><a href="/templates?client={{ client.name|urlencode }}">Templates</a> · {{ client.name }}</p>
+<h1>{% if creating %}New template{% else %}Edit <code>{{ form.values.key }}</code>{% endif %}</h1>
+{% if template %}
+<p class="muted">Latest version v{{ template.latest_version }}{% if template.published_version %}, published v{{ template.published_version }}{% else %}, nothing published yet{% endif %}.
+  Saving creates version v{{ template.latest_version + 1 }}. <a href="/templates/{{ client.name }}/{{ template.key }}/versions">All versions</a></p>
+{% endif %}
+{% if form.errors.get('general') %}<div class="error" role="alert">{% for e in form.errors.general %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+<div class="editor-layout">
+  <form method="post" action="{{ action }}" id="template-form" class="stack editor">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="client" value="{{ client.name }}">
+    {% if creating %}
+    <label>Key <span class="muted">(lowercase letters, digits, - and _; cannot be changed later)</span>
+      <input type="text" name="key" value="{{ form.values.key }}" required autocomplete="off" spellcheck="false">
+      {{ field_errors('key') }}
+    </label>
+    {% endif %}
+    <label>Name
+      <input type="text" name="name" value="{{ form.values.name }}" required>
+      {{ field_errors('name') }}
+    </label>
+    <label>Description <span class="muted">(optional)</span>
+      <input type="text" name="description" value="{{ form.values.description }}">
+      {{ field_errors('description') }}
+    </label>
+    <label>Subject
+      <input type="text" name="subject" value="{{ form.values.subject }}" required>
+      {{ field_errors('subject') }}
+    </label>
+    <label>HTML
+      <textarea name="html" rows="12" spellcheck="false">{{ form.values.html }}</textarea>
+      {{ field_errors('html') }}
+    </label>
+    <label>Text
+      <textarea name="text" rows="8">{{ form.values.text }}</textarea>
+      {{ field_errors('text') }}
+    </label>
+
+    <fieldset>
+      <legend>Variables</legend>
+      <p class="muted">Use them as <code>{{ '{{ name }}' }}</code>. Sensitive values (such as one-time codes) are never stored and show as ••••••. Empty rows are ignored.</p>
+      <table class="table compact">
+        <thead>
+          <tr><th scope="col">Name</th><th scope="col">Required</th><th scope="col">Sensitive</th><th scope="col">Sample</th><th scope="col"><span class="sr-only">Remove</span></th></tr>
+        </thead>
+        <tbody id="variable-rows">
+          {% for row in form.rows %}{% include "_variable_row.html" %}{% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="secondary" hx-get="{{ row_path }}" hx-target="#variable-rows" hx-swap="beforeend">Add variable</button>
+    </fieldset>
+
+    <div class="actions">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="publish" class="secondary">Save and publish</button>
+    </div>
+  </form>
+
+  <aside class="preview-pane" aria-label="Preview">
+    <div class="page-head">
+      <h2>Preview</h2>
+      <button type="button" class="secondary" id="refresh-preview">Refresh</button>
+    </div>
+    <div id="preview" hx-post="{{ preview_path }}" hx-include="#template-form"
+         hx-trigger="load, input delay:600ms from:#template-form, change from:#template-form, click from:#refresh-preview">
+      <p class="muted">Loading preview…</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

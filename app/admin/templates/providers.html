@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Providers{% endblock %}
+{% block content %}
+<h1>Providers</h1>
+<p class="muted">Providers and their credentials are configured in the server's .env file.
+  {% if can_toggle %}Switching a provider off stops all clients from using it.{% else %}Only admins can switch providers on or off.{% endif %}</p>
+<table class="table">
+  <thead>
+    <tr>
+      <th scope="col">Provider</th>
+      <th scope="col">Configured</th>
+      <th scope="col">Enabled</th>
+      <th scope="col">Today (UTC)</th>
+      {% if can_toggle %}<th scope="col"><span class="sr-only">Switch</span></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in providers %}
+    {% include "_provider_row.html" %}
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
