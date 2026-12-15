@@ -7,7 +7,6 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import RedirectResponse, Response
 
-from app.admin.redis import get_redis
 from app.admin.security import (
     CHANGE_PASSWORD_PATH,
     LOGIN_PATH,
@@ -25,6 +24,7 @@ from app.admin.web import render
 from app.core.config import Settings
 from app.core.db import get_session
 from app.core.models import AdminUser
+from app.core.redis import get_redis
 from app.services import admin_auth
 from app.services.admin_auth import LOGIN_FAILED_MESSAGE, PENDING_LOGIN_SECONDS
 
