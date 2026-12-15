@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Publish {{ template.key }} v{{ version.version }}{% endblock %}
+{% block content %}
+{% set base = "/templates/" ~ client.name ~ "/" ~ template.key %}
+<p class="crumbs"><a href="/templates?client={{ client.name|urlencode }}">Templates</a> · {{ client.name }} · <a href="{{ base }}/versions">{{ template.key }} versions</a></p>
+<h1>Publish <code>{{ template.key }}</code> v{{ version.version }}?</h1>
+{% if version.version == template.published_version %}
+<p class="notice">This version is already published.</p>
+{% else %}
+<p>Every message sent with <code>{{ template.key }}</code> for <strong>{{ client.name }}</strong> will use version v{{ version.version }} from now on.
+  {% if template.published_version %}The published version is now v{{ template.published_version }}{% if version.version < template.published_version %}, so this is a rollback{% endif %}.{% else %}Nothing is published yet.{% endif %}</p>
+{% endif %}
+<form method="post" action="{{ base }}/versions/{{ version.version }}/publish" class="actions">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Publish v{{ version.version }}</button>
+  <a href="{{ base }}/versions/{{ version.version }}">Cancel</a>
+</form>
+{% endblock %}

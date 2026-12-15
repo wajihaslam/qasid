@@ -6,12 +6,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from arq.connections import ArqRedis
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.admin.redis import create_redis
 from app.admin.routers import ROUTER_MODULES
 from app.admin.security import CSRFMiddleware, install_admin_handlers
 from app.core.appfactory import health_router, include_router_modules
@@ -20,6 +19,7 @@ from app.core.db import install_database
 from app.core.errors import install_error_handlers
 from app.core.headers import ADMIN_CSP, SecurityHeadersMiddleware
 from app.core.logging import configure_logging
+from app.core.redis import create_redis
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -34,7 +34,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(
     settings: Settings | None = None,
     engine: AsyncEngine | None = None,
-    redis: Redis | None = None,
+    redis: ArqRedis | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(
@@ -45,6 +45,7 @@ def create_app(
         lifespan=_lifespan,
     )
     app.state.settings = settings
+    # The shared client (also the arq pool), so admin retries enqueue the send job at once.
     app.state.redis = redis if redis is not None else create_redis(settings)
     install_database(app, settings, engine)
     install_error_handlers(app)

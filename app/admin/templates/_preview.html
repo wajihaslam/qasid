@@ -1,0 +1,26 @@
+{#
+  A rendered (masked) template. Subject and text are escaped text. The HTML goes ONLY into
+  the srcdoc attribute of an iframe with sandbox="" (no allow flags): autoescaping turns it
+  into an attribute value, and the sandbox stops any script in it from running.
+#}
+<div class="preview" id="preview-body">
+  {% if preview_errors %}
+  <div class="error" role="alert">
+    <p>The preview could not be rendered:</p>
+    <ul>{% for e in preview_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% elif preview %}
+  {% if has_sensitive %}<p class="notice">Sensitive variables are shown masked.</p>{% endif %}
+  {% if sample_names %}<p class="muted">Filled from samples: {{ sample_names|join(', ') }}</p>{% endif %}
+  <h3>Subject</h3>
+  <p class="preview-subject">{{ preview.subject }}</p>
+  {% if preview.html %}
+  <h3>HTML</h3>
+  <iframe class="preview-frame" sandbox="" referrerpolicy="no-referrer" title="HTML preview" srcdoc="{{ preview.html }}"></iframe>
+  {% endif %}
+  {% if preview.text %}
+  <h3>Text</h3>
+  <pre class="preview-text">{{ preview.text }}</pre>
+  {% endif %}
+  {% endif %}
+</div>

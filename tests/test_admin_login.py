@@ -57,7 +57,7 @@ async def test_login_success(
 
     dashboard = await web.get("/")
     assert dashboard.status_code == 200
-    assert "Coming soon" in dashboard.text
+    assert "<h1>Dashboard</h1>" in dashboard.text
     assert "alice" in dashboard.text and "editor" in dashboard.text
 
     fresh = await reload_user(session, user)

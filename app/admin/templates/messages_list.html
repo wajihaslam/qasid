@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+<h1>Messages</h1>
+<form method="get" action="/messages" class="filters" id="message-filters">
+  <label>Client
+    <select name="client" data-autosubmit>
+      <option value=""{% if not choice.selected %} selected{% endif %}>All clients</option>
+      {% for c in choice.clients %}
+      <option value="{{ c.name }}"{% if choice.selected and c.id == choice.selected.id %} selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Recipient contains
+    <input type="text" name="recipient" value="{{ filters.recipient }}" autocomplete="off" spellcheck="false">
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="">Any</option>
+      {% for s in statuses %}<option value="{{ s }}"{% if filters.status == s %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Template
+    <input type="text" name="template" value="{{ filters.template }}" autocomplete="off" spellcheck="false">
+  </label>
+  <label>Provider
+    <select name="provider">
+      <option value="">Any</option>
+      {% for p in providers %}<option value="{{ p }}"{% if filters.provider == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From (UTC)
+    <input type="date" name="date_from" value="{{ filters.date_from }}">
+  </label>
+  <label>To (UTC)
+    <input type="date" name="date_to" value="{{ filters.date_to }}">
+  </label>
+  <div class="actions">
+    <button type="submit">Filter</button>
+    <a href="/messages">Reset</a>
+  </div>
+</form>
+
+<p class="muted" id="result-count">{% if total %}Showing {{ first }}–{{ last }} of {{ total }}, newest first.{% else %}No messages match.{% endif %}</p>
+{% if messages %}
+<table class="table" id="messages">
+  <thead>
+    <tr>
+      <th scope="col">Created</th>
+      {% if not choice.selected %}<th scope="col">Client</th>{% endif %}
+      <th scope="col">Recipients</th>
+      <th scope="col">Template</th>
+      <th scope="col">Status</th>
+      <th scope="col">Provider</th>
+      <th scope="col">Attempts</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for m in messages %}
+    <tr id="message-{{ m.id }}">
+      <td><a href="/messages/{{ m.id }}">{{ m.created_at|dt }}</a></td>
+      {% if not choice.selected %}<td>{{ choice.name_of(m.client_id) }}</td>{% endif %}
+      <td class="clip">{{ m.to|join(', ') }}{% set extra = (m.cc|length) + (m.bcc|length) %}{% if extra %} <span class="muted">+{{ extra }}</span>{% endif %}</td>
+      <td>{% if m.template_key %}<code>{{ m.template_key }}</code>{% if m.template_version %} v{{ m.template_version }}{% endif %}{% endif %}</td>
+      <td><span class="badge {{ m.status }}">{{ m.status }}</span></td>
+      <td>{% if m.provider_used %}<code>{{ m.provider_used }}</code>{% endif %}</td>
+      <td class="num">{{ m.attempts }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% if pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if prev_url %}<a href="{{ prev_url }}" rel="prev">← Newer</a>{% endif %}
+  <span>Page {{ page }} of {{ pages }}</span>
+  {% if next_url %}<a href="{{ next_url }}" rel="next">Older →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
