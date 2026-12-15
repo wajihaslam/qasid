@@ -117,10 +117,12 @@ It prints two keys **once**:
   throw it away and revoke it; templates can be edited in the admin UI.
 
 Store both in your password manager. Also create an admin-scope key for the `/v1/admin`
-endpoints (key rotation, provider switches from the command line):
+endpoints (key rotation, provider switches from the command line). `--provider` gives the
+`admin` client a provider, which it needs to email alerts when `ALERT_EMAIL` is set (see
+[OPERATIONS.md](OPERATIONS.md#alerts)):
 
 ```sh
-docker compose exec api python -m app.cli bootstrap-admin-key
+docker compose exec api python -m app.cli bootstrap-admin-key --provider smtp_brevo
 ```
 
 ## 7. Seed the Acme templates
