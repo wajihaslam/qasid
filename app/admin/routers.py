@@ -5,4 +5,8 @@ Add one line per feature, for example ``"app.admin.pages.templates",``.
 """
 
 ROUTER_MODULES: list[str] = [
+    "app.admin.pages.auth",
+    "app.admin.pages.account",
+    "app.admin.pages.placeholders",
+    "app.admin.pages.providers",
 ]
