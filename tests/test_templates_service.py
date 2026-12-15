@@ -32,12 +32,17 @@ async def make(
     return await svc.create_template(session, ADMIN, client_id, **args)
 
 
+# A sample that cannot appear in the random UUIDs the audit details hold.
+SECRET_SAMPLE = "zz-secret-zz"
+SECRET_VARS = [{**VARS[0], "sample": SECRET_SAMPLE}, VARS[1]]
+
+
 async def test_every_write_is_audited(session: AsyncSession, make_key: MakeKey) -> None:
     client, _, _ = await make_key(["templates:write"])
-    template, version = await make(session, client.id)
+    template, version = await make(session, client.id, variables=SECRET_VARS)
     assert version.created_by == "admin:editor-1"
     await svc.create_version(session, ADMIN, client.id, "otp", subject="s", html=None,
-                             text="{{ code }}", variables=VARS)
+                             text="{{ code }}", variables=SECRET_VARS)
     await svc.publish_version(session, ADMIN, client.id, "otp", 2)
     await svc.delete_template(session, ADMIN, client.id, "otp")
     await session.commit()
@@ -49,7 +54,7 @@ async def test_every_write_is_audited(session: AsyncSession, make_key: MakeKey) 
     assert all(r.actor_type == "admin" and r.ip == "127.0.0.1" for r in rows)
     assert all(r.target_id == str(template.id) for r in rows)
     # Audit details never hold content or sample values.
-    assert all("999" not in str(r.details) for r in rows)
+    assert all(SECRET_SAMPLE not in str(r.details) for r in rows)
     assert await svc.list_templates(session, client.id) == []
 
 

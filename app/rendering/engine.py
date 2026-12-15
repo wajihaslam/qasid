@@ -25,7 +25,11 @@ MASK = "••••••"
 MAX_OUTPUT_CHARS = 1_000_000
 MAX_POWER_EXPONENT = 100
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
-_NEWLINES = re.compile(r"\s*[\r\n]+\s*")
+# Every character str.splitlines() treats as a line break: email libraries refuse them in
+# headers (or split on them), so a subject must not keep any.
+_NEWLINES = re.compile(r"\s*[\r\n\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]+\s*")
+# Other control characters (NUL, ESC, DEL, ...) have no place in a header either.
+_CONTROL = re.compile(r"[\x00-\x08\x0e-\x1b\x1f\x7f]")
 
 
 class VariableSpec(BaseModel):
@@ -210,8 +214,11 @@ def _render_part(part: str, source: str, context: Mapping[str, Any]) -> str:
 
 
 def clean_subject(subject: str) -> str:
-    """Collapse newlines (and the whitespace around them) to single spaces."""
-    return _NEWLINES.sub(" ", subject).strip()
+    """Collapse line breaks (and the whitespace around them) to single spaces.
+
+    Also removes other control characters, so a subject can never inject a header.
+    """
+    return _CONTROL.sub("", _NEWLINES.sub(" ", subject)).strip()
 
 
 def render(

@@ -8,6 +8,7 @@ Add one line per feature, for example ``"app.worker.jobs.send",``.
 from __future__ import annotations
 
 import importlib
+from datetime import UTC
 from typing import Any, ClassVar
 
 from arq.connections import RedisSettings
@@ -17,6 +18,7 @@ from app.core.logging import configure_logging
 
 JOB_MODULES: list[str] = [
     "app.worker.jobs",
+    "app.worker.maintenance",
 ]
 
 
@@ -48,4 +50,5 @@ class WorkerSettings:
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     health_check_interval = 30
+    timezone = UTC  # cron times (retention at 03:00) are UTC whatever the host says
     max_tries = 1  # retries are scheduled explicitly with backoff (SPEC section 9)

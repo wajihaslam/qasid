@@ -13,6 +13,7 @@ real content, which is why such messages can be re-sent from what is stored.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -60,6 +61,9 @@ IDEMPOTENCY_KEY_MAX_LENGTH = 200
 DEFAULT_LIST_LIMIT = 50
 MAX_LIST_LIMIT = 200
 CONTENT_GONE = "content no longer available"
+# Line breaks (everything str.splitlines() splits on) and other control characters: they
+# would let a display name inject headers, and email libraries refuse them.
+_HEADER_UNSAFE = re.compile(r"[\x00-\x08\x0a-\x1f\x7f\x85\u2028\u2029]")
 
 
 class SendMessageRequest(BaseModel):
@@ -80,6 +84,13 @@ class SendMessageRequest(BaseModel):
     text: str | None = Field(default=None, max_length=MAX_OUTPUT_CHARS)
     provider: str | None = Field(default=None, min_length=1, max_length=64)
     metadata: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("from_name")
+    @classmethod
+    def _check_from_name(cls, value: str | None) -> str | None:
+        if value is not None and _HEADER_UNSAFE.search(value):
+            raise ValueError("from_name must not contain line breaks or control characters")
+        return value
 
     @field_validator("metadata")
     @classmethod
@@ -334,6 +345,9 @@ async def accept_message(
     except IntegrityError:
         # A concurrent request with the same idempotency key won the race.
         await session.rollback()
+        # The rollback expired every loaded object; reload the client before reading it
+        # (an implicit lazy load would fail under asyncio).
+        await session.refresh(client)
         if idempotency_key is not None:
             existing = await find_by_idempotency_key(session, client, idempotency_key)
             if existing is not None:
