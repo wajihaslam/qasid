@@ -12,6 +12,9 @@ RUN groupadd --system --gid 10001 qasid \
 
 WORKDIR /srv/qasid
 
+# The base image's pip has known vulnerabilities (pip-audit); ship a current one.
+RUN python -m pip install --upgrade pip
+
 # Install dependencies first so code changes do not invalidate this layer.
 COPY pyproject.toml README.md ./
 RUN mkdir app && touch app/__init__.py \

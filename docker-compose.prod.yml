@@ -1,0 +1,91 @@
+# Production override. Use it together with docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Or set COMPOSE_FILE once in .env so plain "docker compose ..." picks up both files:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# What it changes:
+# - ENVIRONMENT=production and CONSOLE_PROVIDER_ENABLED=false, whatever .env says
+# - mailpit can never start, not even with --profile dev
+# - restart: always, json-file log rotation (10 MB x 5 files per container)
+# - memory and CPU limits for a small server (about 1 GB of RAM for the whole stack)
+# Every published port stays bound to 127.0.0.1, as in docker-compose.yml; this file does
+# not publish anything new.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-production-env: &production-env
+  ENVIRONMENT: production
+  CONSOLE_PROVIDER_ENABLED: "false"
+
+services:
+  api:
+    environment: *production-env
+    restart: always
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+
+  admin:
+    environment: *production-env
+    restart: always
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 160M
+
+  worker:
+    environment: *production-env
+    restart: always
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 224M
+
+  postgres:
+    restart: always
+    logging: *logging
+    # Modest settings for a small server; the stack opens few connections.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=50"]
+    shm_size: 128m
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 320M
+
+  redis:
+    restart: always
+    logging: *logging
+    # Redis holds queued jobs: never evict keys. Persist to the container's data dir with
+    # an append-only file so queued jobs survive a restart.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDISCLI_AUTH" --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 96M
+
+  mailpit:
+    # Never part of production: no profile used here activates it.
+    profiles: !override ["never-in-production"]
+
+volumes:
+  redis-data:
