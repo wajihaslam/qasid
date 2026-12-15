@@ -19,7 +19,7 @@ from functools import cached_property, lru_cache
 from typing import Annotated, Any, Literal
 
 from cryptography.fernet import Fernet
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import EmailStr, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BUILTIN_PROVIDERS: tuple[str, ...] = ("console", "resend", "postmark", "sendgrid")
@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     login_max_failures: int = Field(default=5, ge=1)
     login_lock_minutes: int = Field(default=15, ge=1)
     alert_quota_percent: int = Field(default=80, ge=1, le=100)
+    # Optional: also email alerts here, sent through Qasid itself by the "admin" client.
+    alert_email: EmailStr | None = None
 
     console_provider_enabled: bool = False
     resend_api_key: SecretStr | None = None
@@ -133,7 +135,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "resend_api_key", "postmark_server_token", "sendgrid_api_key", "app_secret_key",
-        mode="before",
+        "alert_email", mode="before",
     )
     @classmethod
     def _blank_is_none(cls, value: Any) -> Any:

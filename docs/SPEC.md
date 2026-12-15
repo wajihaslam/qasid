@@ -42,7 +42,7 @@ migrations/ (Alembic), seeds/ (template seed files), tests/, docs/
 Models must stay portable (no PostgreSQL-only column types) so tests can run on SQLite.
 
 ## 7. Configuration (.env)
-ENVIRONMENT (development or production), API_PORT, ADMIN_PORT, DATABASE_URL, REDIS_URL, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, REDIS_PASSWORD, APP_SECRET_KEY (Fernet key for encrypting TOTP secrets), DEFAULT_FROM_EMAIL, DEFAULT_FROM_NAME, MAX_SEND_ATTEMPTS (5), RETRY_BASE_SECONDS (10, doubling), DEFAULT_RATE_LIMIT_PER_MINUTE (60), BODY_RETENTION_DAYS (30), MESSAGE_RETENTION_DAYS (365), SESSION_IDLE_MINUTES (30), SESSION_MAX_HOURS (8), LOGIN_MAX_FAILURES (5), LOGIN_LOCK_MINUTES (15), ALERT_QUOTA_PERCENT (80).
+ENVIRONMENT (development or production), API_PORT, ADMIN_PORT, DATABASE_URL, REDIS_URL, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, REDIS_PASSWORD, APP_SECRET_KEY (Fernet key for encrypting TOTP secrets), DEFAULT_FROM_EMAIL, DEFAULT_FROM_NAME, MAX_SEND_ATTEMPTS (5), RETRY_BASE_SECONDS (10, doubling), DEFAULT_RATE_LIMIT_PER_MINUTE (60), BODY_RETENTION_DAYS (30), MESSAGE_RETENTION_DAYS (365), SESSION_IDLE_MINUTES (30), SESSION_MAX_HOURS (8), LOGIN_MAX_FAILURES (5), LOGIN_LOCK_MINUTES (15), ALERT_QUOTA_PERCENT (80), ALERT_EMAIL (optional; when set, alerts are also emailed to it through Qasid itself, using the "admin" client and its default provider).
 Providers and their credentials are configured ONLY in .env, never in the database or UI:
 - CONSOLE_PROVIDER_ENABLED (dev only; prints emails to the log)
 - RESEND_API_KEY, POSTMARK_SERVER_TOKEN, SENDGRID_API_KEY

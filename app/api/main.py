@@ -13,6 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.db import install_database
 from app.core.errors import install_error_handlers
 from app.core.headers import SecurityHeadersMiddleware
+from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
 
 API_TITLE = "Qasid API"
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.settings = settings
     install_database(app, settings, engine)
     install_error_handlers(app)
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
     app.include_router(health_router)
     include_router_modules(app, ROUTER_MODULES)
