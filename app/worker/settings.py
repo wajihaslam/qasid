@@ -35,8 +35,13 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     return None
 
 
+async def ping(ctx: dict[str, Any]) -> str:
+    """Built-in job: arq will not start a worker with no functions, and it is a handy probe."""
+    return "pong"
+
+
 class WorkerSettings:
-    functions: ClassVar[list[Any]] = _collect("FUNCTIONS")
+    functions: ClassVar[list[Any]] = [ping, *_collect("FUNCTIONS")]
     cron_jobs: ClassVar[list[Any]] = _collect("CRON_JOBS")
     on_startup = startup
     on_shutdown = shutdown
