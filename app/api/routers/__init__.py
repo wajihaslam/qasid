@@ -8,4 +8,5 @@ ROUTER_MODULES: list[str] = [
     "app.api.routers.messages",
     "app.api.routers.providers",
     "app.api.routers.admin",
+    "app.api.routers.templates",
 ]
