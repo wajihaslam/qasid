@@ -5,4 +5,5 @@ Add one line per feature, for example ``"app.api.routers.messages",``.
 """
 
 ROUTER_MODULES: list[str] = [
+    "app.api.routers.templates",
 ]
