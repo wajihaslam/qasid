@@ -17,6 +17,7 @@ from collections.abc import Sequence
 
 COMMAND_MODULES: list[str] = [
     "app.cli.clients",
+    "app.cli.admin_users",
     "app.cli.openapi",
 ]
 
