@@ -1,0 +1,22 @@
+<tr id="provider-{{ p.name }}">
+  <td><code>{{ p.name }}</code></td>
+  <td>{% if p.configured %}<span class="badge ok">configured</span>{% else %}<span class="badge off">not configured</span>{% endif %}</td>
+  <td>{% if p.enabled %}<span class="badge ok">on</span>{% else %}<span class="badge warn">off</span>{% endif %}</td>
+  <td>
+    {% if p.limit %}
+    {{ p.used }} / {{ p.limit }}
+    <meter min="0" max="{{ p.limit }}" low="{{ (p.limit * 0.6)|round(0, 'floor')|int }}" high="{{ (p.limit * 0.8)|round(0, 'floor')|int }}" optimum="0" value="{{ p.used }}">{{ p.percent }}%</meter>
+    {% else %}
+    {{ p.used }} <span class="muted">(unlimited)</span>
+    {% endif %}
+  </td>
+  {% if can_toggle %}
+  <td>
+    <form method="post" action="/providers/{{ p.name }}" hx-post="/providers/{{ p.name }}" hx-target="closest tr" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="enabled" value="{{ 'false' if p.enabled else 'true' }}">
+      <button type="submit" class="{{ 'secondary' if p.enabled else '' }}">{{ 'Switch off' if p.enabled else 'Switch on' }}</button>
+    </form>
+  </td>
+  {% endif %}
+</tr>

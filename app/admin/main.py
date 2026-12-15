@@ -2,29 +2,62 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.admin.redis import create_redis
 from app.admin.routers import ROUTER_MODULES
-from app.core.appfactory import dispose_engine_on_shutdown, health_router, include_router_modules
+from app.admin.security import CSRFMiddleware, install_admin_handlers
+from app.core.appfactory import health_router, include_router_modules
 from app.core.config import Settings, get_settings
 from app.core.db import install_database
 from app.core.errors import install_error_handlers
+from app.core.headers import ADMIN_CSP, SecurityHeadersMiddleware
 from app.core.logging import configure_logging
 
+STATIC_DIR = Path(__file__).parent / "static"
 
-def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await app.state.redis.aclose()
+    await app.state.engine.dispose()
+
+
+def create_app(
+    settings: Settings | None = None,
+    engine: AsyncEngine | None = None,
+    redis: Redis | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(
         title="Qasid Admin",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=dispose_engine_on_shutdown,
+        lifespan=_lifespan,
     )
     app.state.settings = settings
+    app.state.redis = redis if redis is not None else create_redis(settings)
     install_database(app, settings, engine)
     install_error_handlers(app)
+    install_admin_handlers(app)
+    # The last middleware added runs first: headers wrap everything, CSRF included.
+    app.add_middleware(CSRFMiddleware)
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        csp=ADMIN_CSP,
+        hsts=settings.is_production,
+        cacheable_prefixes=("/static/",),
+    )
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health_router)
     include_router_modules(app, ROUTER_MODULES)
     return app
