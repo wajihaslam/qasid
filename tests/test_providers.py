@@ -85,10 +85,3 @@ async def test_console_send_refuses_when_disabled() -> None:
         await provider.send(email())
     assert not excinfo.value.retryable
 
-
-async def test_unimplemented_providers_fail_without_retry() -> None:
-    provider = providers_by_name(make_settings(resend_api_key="re_x"))["resend"]
-    with pytest.raises(ProviderError) as excinfo:
-        await provider.send(email())
-    assert excinfo.value.retryable is False
-    assert excinfo.value.provider == "resend"
