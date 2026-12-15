@@ -187,7 +187,7 @@ async def test_navigation(web: AsyncClient, redis: Any, make_user: MakeUser) -> 
     for label in ("Dashboard", "Templates", "Messages", "Providers"):
         assert f">{label}</a>" in page.text
     assert 'class="active" aria-current="page">Templates' in page.text
-    assert "Coming soon" in (await web.get("/messages")).text
+    assert "<h1>Messages</h1>" in (await web.get("/messages")).text
 
 
 def test_nav_hides_items_above_the_role(monkeypatch: Any) -> None:

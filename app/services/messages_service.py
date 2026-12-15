@@ -15,11 +15,13 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -372,6 +374,78 @@ async def list_messages(
     return list(await session.scalars(query))
 
 
+@dataclass(frozen=True)
+class MessageFilters:
+    """Search filters for the admin UI's message list. None or empty means "any"."""
+
+    client_id: uuid.UUID | None = None
+    recipient: str | None = None  # case-insensitive substring of to, cc or bcc
+    status: str | None = None
+    template_key: str | None = None
+    provider: str | None = None  # provider_used
+    created_from: datetime | None = None  # inclusive
+    created_before: datetime | None = None  # exclusive
+
+
+def _recipient_matches(fragment: str) -> ColumnElement[bool]:
+    needle = fragment.strip().lower()
+    return or_(*(
+        func.lower(cast(column, String)).contains(needle, autoescape=True)
+        for column in (Message.to, Message.cc, Message.bcc)
+    ))
+
+
+async def search_messages(
+    session: AsyncSession,
+    filters: MessageFilters,
+    *,
+    offset: int = 0,
+    limit: int = DEFAULT_LIST_LIMIT,
+) -> tuple[list[Message], int]:
+    """One page of matching messages, newest first, and the total number that match."""
+    conditions: list[ColumnElement[bool]] = []
+    if filters.client_id is not None:
+        conditions.append(Message.client_id == filters.client_id)
+    if filters.recipient and filters.recipient.strip():
+        conditions.append(_recipient_matches(filters.recipient))
+    if filters.status:
+        conditions.append(Message.status == filters.status)
+    if filters.template_key:
+        conditions.append(Message.template_key == filters.template_key)
+    if filters.provider:
+        conditions.append(Message.provider_used == filters.provider)
+    if filters.created_from is not None:
+        conditions.append(Message.created_at >= filters.created_from)
+    if filters.created_before is not None:
+        conditions.append(Message.created_at < filters.created_before)
+
+    total = await session.scalar(select(func.count()).select_from(Message).where(*conditions))
+    limit = max(1, min(limit, MAX_LIST_LIMIT))
+    rows = await session.scalars(
+        select(Message)
+        .where(*conditions)
+        .order_by(Message.created_at.desc(), Message.id)
+        .offset(max(0, offset))
+        .limit(limit)
+    )
+    return list(rows), int(total or 0)
+
+
+async def status_counts(
+    session: AsyncSession, since: datetime
+) -> dict[uuid.UUID, dict[str, int]]:
+    """Messages created at or after ``since``, counted per client and status."""
+    rows = await session.execute(
+        select(Message.client_id, Message.status, func.count())
+        .where(Message.created_at >= since)
+        .group_by(Message.client_id, Message.status)
+    )
+    counts: dict[uuid.UUID, dict[str, int]] = {}
+    for client_id, status, count in rows:
+        counts.setdefault(client_id, {})[status] = int(count)
+    return counts
+
+
 async def list_events(session: AsyncSession, message_id: uuid.UUID) -> list[MessageEvent]:
     return list(
         await session.scalars(
@@ -390,6 +464,20 @@ class MessageRetryError(Conflict):
     title = "Retry not possible"
 
 
+def retry_refusal(message: Message) -> str | None:
+    """Why ``message`` cannot be retried, or None when it can (shown by the admin UI)."""
+    if message.status != MessageStatus.FAILED.value:
+        return f"Only failed messages can be retried; this one is {message.status}."
+    if message.has_sensitive:
+        return (
+            "This message contained sensitive values whose real content was never stored, "
+            "so it cannot be re-sent. Ask the client system to send it again."
+        )
+    if message.body_purged_at is not None:
+        return "This message's content has been purged, so it cannot be re-sent."
+    return None
+
+
 async def retry_message(
     session: AsyncSession, redis: Redis, message_id: uuid.UUID, actor: Actor
 ) -> Message:
@@ -401,21 +489,10 @@ async def retry_message(
     message = await session.get(Message, message_id)
     if message is None:
         raise NotFound("Message not found.")
-    if message.status != MessageStatus.FAILED.value:
-        raise MessageRetryError(
-            f"Only failed messages can be retried; this one is {message.status}."
-        )
-    if message.has_sensitive:
-        raise MessageRetryError(
-            "This message contained sensitive values whose real content was never stored, "
-            "so it cannot be re-sent. Ask the client system to send it again.",
-            reason=CONTENT_GONE,
-        )
-    if message.body_purged_at is not None:
-        raise MessageRetryError(
-            "This message's content has been purged, so it cannot be re-sent.",
-            reason=CONTENT_GONE,
-        )
+    refusal = retry_refusal(message)
+    if refusal is not None:
+        extras = {} if message.status != MessageStatus.FAILED.value else {"reason": CONTENT_GONE}
+        raise MessageRetryError(refusal, **extras)
 
     message.status = MessageStatus.QUEUED.value
     message.attempts = 0

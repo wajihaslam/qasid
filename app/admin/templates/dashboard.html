@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p class="muted">Today, {{ today }} (UTC).</p>
+
+<section class="section">
+  <h2>Messages today</h2>
+  {% if client_rows %}
+  <table class="table" id="client-counts">
+    <thead>
+      <tr><th scope="col">Client</th><th scope="col">Sent</th><th scope="col">Failed</th><th scope="col">Queued</th></tr>
+    </thead>
+    <tbody>
+      {% for row in client_rows %}
+      <tr id="client-{{ row.name }}">
+        <td><a href="/messages?client={{ row.name|urlencode }}">{{ row.name }}</a></td>
+        <td class="num">{{ row.sent }}</td>
+        <td class="num">{% if row.failed %}<span class="badge failed">{{ row.failed }}</span>{% else %}0{% endif %}</td>
+        <td class="num">{{ row.queued }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">There are no clients yet. Create one with the command line.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Provider quota today</h2>
+  <p class="muted">Highlighted at or above {{ alert_percent }}% of the daily limit.</p>
+  {% if providers %}
+  <table class="table" id="provider-quota">
+    <thead>
+      <tr><th scope="col">Provider</th><th scope="col">Used / limit</th><th scope="col">Share of limit</th></tr>
+    </thead>
+    <tbody>
+      {% for p in providers %}
+      <tr id="quota-{{ p.name }}"{% if p.alert %} class="alert"{% endif %}>
+        <td><code>{{ p.name }}</code>{% if not p.enabled %} <span class="badge warn">off</span>{% endif %}</td>
+        <td>{% if p.limit %}{{ p.used }} / {{ p.limit }}{% else %}{{ p.used }} <span class="muted">(unlimited)</span>{% endif %}</td>
+        <td>
+          {% if p.limit %}
+          <progress class="quota{% if p.alert %} alert{% endif %}" max="{{ p.limit }}" value="{{ [p.used, p.limit]|min }}">{{ p.percent }}%</progress>
+          <span class="{{ 'alert-text' if p.alert else 'muted' }}">{{ p.percent }}%</span>
+          {% else %}<span class="muted">no limit</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No provider is configured.</p>
+  {% endif %}
+</section>
+
+<section class="section">
+  <h2>Recent failures</h2>
+  {% if failures %}
+  <table class="table" id="recent-failures">
+    <thead>
+      <tr><th scope="col">Created</th><th scope="col">Client</th><th scope="col">Recipients</th><th scope="col">Template</th><th scope="col">Error</th></tr>
+    </thead>
+    <tbody>
+      {% for m in failures %}
+      <tr>
+        <td><a href="/messages/{{ m.id }}">{{ m.created_at|dt }}</a></td>
+        <td>{{ client_names.get(m.client_id, '') }}</td>
+        <td>{{ m.to|join(', ') }}</td>
+        <td>{% if m.template_key %}<code>{{ m.template_key }}</code>{% endif %}</td>
+        <td class="clip">{{ m.last_error or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No failed messages.</p>
+  {% endif %}
+</section>
+{% endblock %}

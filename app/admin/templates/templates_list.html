@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Templates{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Templates</h1>
+  {% if can_edit and choice.selected %}
+  <a class="button" href="/templates/new?client={{ choice.selected.name|urlencode }}">New template</a>
+  {% endif %}
+</div>
+{% if choice.clients %}
+{% with action="/templates" %}{% include "_client_select.html" %}{% endwith %}
+{% if templates %}
+<table class="table" id="templates">
+  <thead>
+    <tr>
+      <th scope="col">Key</th>
+      <th scope="col">Name</th>
+      <th scope="col">Published</th>
+      <th scope="col">Latest</th>
+      <th scope="col">Last updated</th>
+      <th scope="col"><span class="sr-only">Actions</span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in templates %}
+    {% set base = "/templates/" ~ choice.selected.name ~ "/" ~ t.key %}
+    <tr id="template-{{ t.key }}">
+      <td><a href="{{ base }}/versions"><code>{{ t.key }}</code></a></td>
+      <td>{{ t.name }}</td>
+      <td>{% if t.published_version %}v{{ t.published_version }}{% else %}<span class="badge off">not published</span>{% endif %}</td>
+      <td>v{{ t.latest_version }}</td>
+      <td>{{ t.updated_at|dt }}</td>
+      <td class="actions">
+        <a href="{{ base }}/versions">Versions</a>
+        {% if can_edit %}<a href="{{ base }}">Edit</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">This client has no templates yet.</p>
+{% endif %}
+{% else %}
+<p class="muted">There are no clients yet. Create one with the command line.</p>
+{% endif %}
+{% endblock %}
