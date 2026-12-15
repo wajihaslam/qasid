@@ -4,7 +4,7 @@
 Qasid is a multi-tenant email delivery service with templates and switchable providers. Its first client is Acme (Acme customer onboarding, onboarding.example.com), a Rust system. Acme generates and verifies OTP codes itself; Qasid only renders templates and delivers email. Qasid must be offerable to other systems later, so everything is scoped per client.
 
 ## 2. Stack
-Python 3.12, FastAPI, SQLAlchemy 2 (async) with asyncpg, Alembic migrations, pydantic-settings, PostgreSQL 16, Redis 7, arq (background jobs), Jinja2 SandboxedEnvironment, httpx, aiosmtplib, argon2-cffi, pyotp, cryptography (Fernet), Jinja2 + HTMX for the admin UI (htmx.min.js vendored locally, no CDNs), pytest + pytest-asyncio, ruff. Docker Compose for running.
+Python 3.12, FastAPI, SQLAlchemy 2 (async) with asyncpg, Alembic migrations, pydantic-settings, PostgreSQL 16, Redis 7, arq (background jobs), Jinja2 SandboxedEnvironment, httpx, aiosmtplib, argon2-cffi, pyotp, segno (2FA enrollment QR codes), cryptography (Fernet), Jinja2 + HTMX for the admin UI (htmx.min.js vendored locally, no CDNs), pytest + pytest-asyncio, ruff. Docker Compose for running.
 
 ## 3. Ports (all published on 127.0.0.1 only, all overridable in .env)
 - 48250 API (for client systems such as Acme)
