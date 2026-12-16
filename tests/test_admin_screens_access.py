@@ -185,7 +185,7 @@ async def test_no_page_shows_secrets_or_real_sensitive_values(
     settings: Settings,
     make_key: MakeKey,
 ) -> None:
-    client = await add_client(session, "acme")
+    client = await add_client(session, "globex")
     await add_template(session, client, "otp")
     _, api_key, full_key = await make_key(["admin"], client=client)
     real_code = "424242"
@@ -199,9 +199,9 @@ async def test_no_page_shows_secrets_or_real_sensitive_values(
 
     token = await sign_in(web, redis, make_user, "admin")
     pages = [
-        "/", "/providers", "/messages", "/messages?client=acme", f"/messages/{message.id}",
-        "/templates?client=acme", "/templates/acme/otp", "/templates/acme/otp/versions",
-        "/templates/acme/otp/versions/1", "/templates/acme/otp/versions/1/publish",
+        "/", "/providers", "/messages", "/messages?client=globex", f"/messages/{message.id}",
+        "/templates?client=globex", "/templates/globex/otp", "/templates/globex/otp/versions",
+        "/templates/globex/otp/versions/1", "/templates/globex/otp/versions/1/publish",
     ]
     texts = [(await web.get(path)).text for path in pages]
     texts.append((await web.post("/template-editor/preview", data={
