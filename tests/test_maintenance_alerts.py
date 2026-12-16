@@ -249,6 +249,7 @@ async def test_alert_email_failure_does_not_lose_the_audit_row(
     settings = alert_settings(alert_email="ops@example.com")
     await make_admin_client(session)
     await quota.add(redis, "resend", 100, DAY)
+    await quota.add(redis, "resend", 100)  # routing checks the real current day, not NOW
     with caplog.at_level(logging.WARNING):
         await alerts.check_alerts(session, redis, settings, NOW)
     assert "could not email alert" in caplog.text
